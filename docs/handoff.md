@@ -1,9 +1,11 @@
 # Execs NOW HQ — handoff to the next chat
 
 Written 2026-10-03, replacing the 2026-09-22 version; **last updated
-2026-11-28**, after Release 55.
-**The next session starts at "2026-11-28: Release 55, the security updates
-live, start here" just below**; then "2026-11-27, night: security updates on a
+2026-12-02**, after the first real automatic charge was rejected at
+settlement. **The next session starts at "2026-12-02: the December 1 charge
+rejected at settlement, start here" just below**; then "2026-11-30, night:
+the first real automatic charge tomorrow"; then "2026-11-28: Release 55, the
+security updates live"; then "2026-11-27, night: security updates on a
 branch"; then "2026-11-27, evening: Release 54, P16 live"; then "2026-11-27: P16 merged into `dev`"; then
 "2026-11-25, night: where things stand"; then
 "2026-11-25, evening: the fix round before Michael's test drive, released at
@@ -45,7 +47,244 @@ start of the next chat with: "Read this handoff, then pick up where it
 leaves off." The specs in `docs/` are the source of truth; this covers what
 they don't, and what changed since 9/30.
 
-## 2026-11-28: Release 55, the security updates live, start here
+## 2026-12-02: the December 1 charge rejected at settlement, start here
+
+No release since Release 55: production still runs `158875c` (read on
+December 2). This record is on `dev` only. **Still no push to `main` and no
+production changes** (Bryan, December 2).
+
+**SkyRun's December 1 charge was approved, then rejected at settlement.**
+- INV-0008, $6,184.25, was made and emailed by the 5:00 AM MT job and charged
+  by the 9:00 AM MT job on December 1. The sale was approved ("Approval",
+  NMI transaction 12876591305). The processor, Fiserv, then rejected it at
+  settlement with "Invalid Transaction Amount".
+- INV-0007 was rejected the same way in November: $2,069.00 on the same Amex,
+  paid by SkyRun's Client owner in the portal on November 17 at 7:12 PM MT
+  (NMI transaction 12820399354).
+- Both invoices still say Paid, and the practice's books count both payments
+  as received (follow-up 10).
+- **Bryan's payments rep and Fiserv are investigating. Nothing is to be
+  retried or changed until the rep confirms.**
+- For comparison, INV-0009 was approved on December 2 at 9:00 AM MT (NMI
+  transaction 12881803013). It was Academy of America's first automatic
+  charge: $3,000.00 on a Visa. Its settlement was not known when this was
+  written.
+- The two items the November 30 record lists as not yet proven in production
+  have now run: the 5:00 job made and emailed an invoice, and a saved card was
+  charged for real. The sale was approved but did not settle.
+- SkyRun's next automatic charge is December 15, by the same two jobs.
+
+**The packet for the rep** is on the laptop, outside the repo, in
+`~/enhq-walks/fiserv/`: `api_review.md`, and the same as `api_review.pdf`. It
+covers how the amount is calculated and sent, the exact sale requests (rebuilt
+with the app's own code; keys, tokens and vault ids removed), every call
+around a sale, and what the app stored for INV-0007, INV-0008 and INV-0009.
+Its data came from `api_review_read.py`, run read-only in production on
+December 2. The folder also holds both automatic-billing agreements as PDF
+records.
+
+**New docs, added by Bryan on December 1 and committed with this record:**
+- the Vaultix audit of the payment flow, `docs/vaultix_audit_2026-12-01.md`;
+- its Part B for the rep, `docs/vaultix_audit_part_b.md`;
+- the P18 Requests spec, `docs/p18_requests.md`. It is a spec only: nothing is
+  built before Bryan's final OK, after the December 15 card work.
+
+**A security update went in first, in its own commit just before this
+record** (Bryan's choice, December 2).
+- On December 2 the gate's dependency audit began refusing every tree. It
+  found two new high advisories in react-router, which ships in the frontend:
+  GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj, with a moderate one,
+  GHSA-mjj8-rxh9-q8f5. Version 7.18.3 was installed.
+- react-router-dom and react-router went to 7.18.5 (`frontend/package.json`
+  `^7.18.5`), with react-router's own dependency set-cookie-parser going from
+  2.7.2 to 2.7.3. No code changed, and the full gate passed.
+- By `docs/security_updates.md`, a high advisory must be live in production
+  within 30 days of the alert. That means by January 1, 2027 at the latest,
+  or sooner if GitHub's alert came before December 2. It goes out at Bryan's
+  next release.
+- npm's own audit also lists `ws` 8.21.3 (high: memory exhaustion from
+  unbounded pong replies), which comes in through jsdom, the frontend test
+  environment. It never ships, so the gate doesn't count it. It was not
+  updated here.
+
+**Follow-ups added today, none started** (1–9 are in the November 30 record
+below):
+10. **The app cannot see a settlement failure; both invoices still say
+    Paid.**
+    - The app learns a sale's outcome only from the sale's own answer. It
+      records the payment then, on the invoice and in the practice's books
+      (`card_payments.settle`, `apps/billing/card_payments.py:216`).
+    - The daily read-back (`apps/billing/readback.py:79`) passes over the
+      app's own sales, `settle` and the other bookkeeping actions, and
+      anything the gateway marks unsuccessful (`readback.py:42`, `:96`–`:102`).
+      It never reads a transaction's condition.
+    - It has recorded nothing since November 1.
+    - Wait for the rep before starting it.
+11. **The UTC date nearly skipped a December billing.**
+    - Academy of America's Client owner agreed to automatic billing on
+      December 1 at 4:40 PM MT, about 20 minutes before the UTC date turned.
+    - The agreement's day is taken in UTC (`recurring.starts_on`,
+      `apps/billing/recurring.py:120`), because the server runs in UTC and no
+      practice time zone is applied.
+    - After 5:00 PM MT (6:00 PM in summer time) it would have counted as
+      December 2, so December 1's invoice would never have been made. The
+      agreement's words would have offered January 1, 2027 as the first date
+      (`recurring.words`, `recurring.py:213`).
+    - The same gap dates INV-0007's payment November 18, though it was paid
+      at 7:12 PM MT on November 17 (`card_payments.py:242`).
+    - Related: follow-ups 3, 8 and 9.
+
+## 2026-11-30, night: the first real automatic charge tomorrow
+
+Nothing was released today, and nothing in production or Railway was
+changed. This record is on `dev` only. **Freeze until about 10:30 AM MT on
+December 1:** no push to `main`, no Railway variable changes, no production
+redeploy and no `ensure_schedules` until Bryan says so.
+
+**PCI.** The network scan passed on November 29 and was submitted for ASV
+review on November 30 (allow 1–2 business days). Section 6 and Review and
+Sign wait for that review. The Section 7 paperwork is still to do.
+
+**December 1: the first real automatic charge.** SkyRun Park City, INV-0008
+(the next number), $6,184.25, to the Amex ending 3002 that Michael LeClerc
+saved with the agreement on November 17.
+- **The invoice** is made and emailed at 5:00 AM MT (12:00 UTC) by
+  `billing.run_invoice_schedules`. SkyRun's lead is 0 days, as agreed, so
+  it is made on the billing date itself. That is why none existed before
+  today.
+- **The charge** runs at 9:00 AM MT (16:00 UTC) in `billing.run_autopay`
+  (`recurring.charge_due`).
+- **It is the only scheduled charge that day.** At 4:07 and 4:52 PM MT:
+  - the 9:00 list was empty in every practice;
+  - no charge was waiting on an answer;
+  - no subscription invoice was open (Blue Sky has no card, and Executives
+    Now is not billed).
+- **Vaultix** (Bryan, in the portal): Test Mode is off, and Address
+  Verification and Card ID Verification have no reject rules ticked.
+- **Not yet proven in production:**
+  - the 5:00 job making and emailing an invoice;
+  - a real-money sale of a saved card (the only one so far was the
+    November 17 Test Mode sale, INV-0005).
+
+Reads 1–3 and the check line all came back as expected today. The four
+scripts are in `~/enhq-walks/dec1/` on the laptop, outside the repo. Each
+runs inside one read-only database transaction with Python's network
+blocked, and prints no keys, card numbers or tokens. Bryan runs the check
+from Claude Code as:
+
+    ! railway ssh -p 8f0dc06d-0265-4af7-8cab-2ec26c6eccca -e production -s execs-now-hq -- sh -c "echo $(base64 -w0 $HOME/enhq-walks/dec1/check.py) | base64 -d > /tmp/enhq_check.py && python manage.py shell < /tmp/enhq_check.py"
+
+Run it at about 5:05 and 9:05 AM MT:
+- **At 5:05:** SkyRun has nothing left to make, and INV-0008 is `sent`, with
+  its email `sent` to Michael.
+- **At 9:05:** INV-0008 is Paid. It has one approved try with test=False
+  and one recorded payment, both carrying the same NMI transaction number.
+
+If something is off, Bryan acts alone, because the client is away:
+- **No invoice after 5:00.** The bell and email say "Automatic invoice not
+  made: SkyRun Park City" and name the setting to fix.
+  - With no such notice, check Settings → Billing for the stopped-worker
+    warning and restart qcluster. The missed run fires once when it comes
+    back.
+  - Never write a one-off invoice for December 1: the job would still make
+    its own, and SkyRun would be billed twice.
+- **Ready to send.** Reconnect Gmail if needed, then press Send on INV-0008.
+  If it is sent before 9:00, it is charged at 9:00; otherwise at 9:00 the
+  next day.
+- **Declined.** Michael and Bryan are emailed, and one retry runs at 9:00
+  the next day.
+  - A cause on our side, such as Amex not enabled or a limit, goes to
+    Vaultix.
+  - Never charge the card in Vaultix's portal.
+  - If the money comes another way, use Record a payment before the retry.
+    Void INV-0008 to stop the retry.
+- **"Checking with NMI" for more than an hour.** In the check, a last
+  lookup more than about 20 minutes old means the worker stopped: restart
+  qcluster.
+  - Look for the sale in Vaultix by the order id the check prints. If it
+    was approved there, leave it: the app settles it. If it isn't there,
+    nothing was charged.
+  - Never charge again.
+- **Charged twice.** In Vaultix, void the sale that is *not* the recorded
+  payment's transaction. If it has already settled, refund it instead.
+  Leave the recorded payment alone, and mark the next read-back's flag
+  seen.
+
+**Stored credentials: no change before December 1.** Bryan's payments rep
+asked that saved-card charges be sent as merchant-initiated recurring, with
+the stored-credential fields. They are not sent today.
+- The v5 sale (`apps/billing/gateway/nmi.py:84`) sends only five values:
+  - the amount and the currency;
+  - our order id, also sent as merchant field 1;
+  - the vault id.
+- It sends no CVV and no address, and the vault holds neither (see
+  follow-up 5).
+
+Bryan decided not to change that before December 1. Build it properly,
+proven on the sandbox, before the December 15 charge:
+- **v5's own field names first.** The rep's names are the Direct Post
+  API's. v5 refuses a field it doesn't know with a 422, and the app records
+  a 422 as a decline (`apps/billing/card_payments.py:193`). A wrong name
+  would fail every saved-card charge.
+- **Only on scheduled charges** (`card_payments.charge_on_file`), not when a
+  client pays in the portal. Recurring fits automatic billing. Ask the rep
+  whether auto-pay on ordinary invoices, which vary, counts as recurring or
+  unscheduled.
+- **No first transaction id is kept for any card.** Saving a card runs no
+  sale, so passing one means changing the save step too.
+
+Waiting on the rep's answer about the initial transaction id, and about
+whether a plain vault sale is acceptable.
+
+**Follow-ups found today, none started:**
+1. **A 5:00 email failure leaves the invoice "Ready to send", and nobody is
+   told.** `recurring.make_one` (`apps/billing/recurring.py:622`) catches
+   only BillingError, IntegrityError and SendNotPermitted. A Gmail timeout
+   or refusal escapes it, and the 9:00 job charges only Sent invoices.
+2. **No email when a lost answer resolves to a decline.**
+   `card_payments.resolve_unknown` (`card_payments.py:357`) settles a lost
+   answer as a decline, or after an hour as not charged, and tells nobody.
+   The retry still runs the next day.
+3. **The agreement's invoice email can name a past date.** Suppose an
+   invoice is made after its billing date: a client agrees on the day after
+   5:00, or a 5:00 run is missed. Its email still says it "will be charged
+   … on" that date (`recurring.email_line`, `recurring.py:714`). Auto-pay's
+   sentence uses the later of the due date and today.
+4. **TRUSTED_PROXY_HOPS=1 on web and mcp, after the charge.** Production
+   has none, so the rate limits (`apps/accounts/ratelimit.py`) see clients
+   as Railway's proxy addresses, not their own. The demo already has 1.
+5. **The card form doesn't collect a billing street or ZIP.** It takes only
+   the card number, expiry and security code. The vault gets the card and
+   the signed-in user's name (`apps/billing/autopay.py:193`), so no sale
+   carries address data.
+6. **The marketing site's spare Railway address**,
+   `enhq-site-production.up.railway.app`, is still live beside
+   www.execsnowhq.com.
+7. **ACH, approved by the processor ($7,000 per payment),** to add after
+   cards are settled.
+8. **Eleven tests fail around a month's turn, so the gate refuses then.**
+   - Ten take today's date in UTC (`timezone.localdate()`), while the
+     product uses the practice's own date (`scorecard.board.today_for`,
+     which the plans pages share, and `finance.tasks._today` for the
+     forecast job). From 5:00 PM MT (6:00 PM in summer time) on a month's
+     last day until midnight MT, the two fall in different months, and
+     TZ=UTC doesn't help. They are the bonus tests (7), closing a plan's
+     month, the scorecard grid and the forecast job's isolation test.
+   - The demo seed test fails on the 1st (UTC), and by the seed's code on
+     the 2nd too. The demo has no client payment in the new month yet, so
+     the seed has no deposit to leave unticked, and the test doesn't allow
+     for that.
+   - All twelve, these eleven and follow-up 9's, fail on `db85f92` too.
+     Between them no gate passes from 5:00 PM MT on a month's last day until
+     the same hour on the 2nd.
+9. **The home page's "week at a glance" uses the UTC date**
+   (`apps/work/dashboard.py:41`, passed to `plans.glance`), while the plans
+   pages use the practice's date (`apps/plans/views.py:41`). From 5:00 PM MT
+   on a month's last day, its off-track count reads next month's items, and
+   its test fails. By the same code, its sprint should look at the coming
+   week on Sunday evenings (not tested). Cosmetic, not billing.
+
+## 2026-11-28: Release 55, the security updates live
 
 **Release 55** (`158875c`) put P17 live, with no migration. The record is in
 `docs/phase7_cutover_runbook.md`, "Observed at Release 55". This record is on
