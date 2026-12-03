@@ -193,7 +193,7 @@ export function ScorecardEntry({ me }: { me: Me }) {
                 {(f.filled ?? []).map((k) => (
                   <div key={k.id} className="sc-entry-line">
                     <span className="sc-entry-name">{k.name}</span>
-                    <span className="sc-muted"> · {k.text}: nobody types a reading for it</span>
+                    <span className="sc-muted">{k.text}: nobody types a reading for it</span>
                     <div className="sc-muted">{k.period_label.charAt(0).toUpperCase()
                       + k.period_label.slice(1)}: {k.value === null ? "nothing due"
                       : fmt({ kind: k.kind, duration_unit: "" }, k.value)}

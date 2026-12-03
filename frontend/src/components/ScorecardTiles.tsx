@@ -175,8 +175,9 @@ function StatusStrip({ points }: { points: Point[] }) {
     <div className="sc-strip" aria-label={`Status by ${points.length > 1 ? "period" : "period"}, oldest first`}>
       {points.map((p) => (
         <span key={p.period_start} title={`${p.label}: ${p.status ? STATUS_LABEL[p.status]
-          : p.value === null ? "no reading" : "no target"}`}
-          className={`sc-strip-${p.status ?? (p.value === null ? "missing" : "none")}`} />
+          : p.nothing_due ? "nothing due" : p.value === null ? "no reading" : "no target"}`}
+          className={`sc-strip-${p.status
+            ?? (p.value === null && !p.nothing_due ? "missing" : "none")}`} />
       ))}
     </div>
   );
@@ -584,7 +585,8 @@ export function ScorecardTile({ t, large = false, actions, manage, task }: {
         {t.shape === "leaderboard"
           ? <span className="sc-muted">{t.each_target != null
             ? `${t.direction === "lower" ? "keep under" : "target"} ${fmt(t, t.each_target)} each` : ""}</span>
-          : <StatusPill status={s?.status ?? null} />}
+          // P18: a week with nothing decided keeps its target; it has no reading.
+          : s?.nothing_due ? null : <StatusPill status={s?.status ?? null} />}
       </div>
       {flipped ? <Back t={t} manage={manage} task={task} /> : (
         <>

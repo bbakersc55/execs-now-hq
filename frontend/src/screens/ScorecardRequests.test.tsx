@@ -102,6 +102,29 @@ describe("Requests on the scorecard (P18)", () => {
       expect(screen.getByText(/1 of 1 readings in/)).toBeInTheDocument();
     });
 
+  it("gives a week or window with nothing due no status, never No target", async () => {
+    // The KPI keeps its target; nothing was decided, so there is no reading to judge.
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", mockApi({ "GET /api/scorecard/": { ...BOARD,
+      kpis: BOARD.kpis.map((k) => ({ ...k, history_is_window: true })) } }));
+    renderRoute(<Scorecard me={aMe({ role: "FCC", client_company: "c1" })} />);
+    const empty = await screen.findByRole("region", { name: "Owner rate requests, this week" });
+    expect(within(empty).getByText("Nothing due")).toBeInTheDocument();
+    expect(within(empty).queryByText("No target")).toBeNull();
+    const judged = screen.getByRole("region", { name: "Owner rate requests confirmed on time" });
+    expect(within(judged).getByText("Off track")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Grid" }));
+    expect(screen.getByLabelText(
+      "Owner rate requests, this week, Jan 1, 2027 to Jan 31, 2027: nothing due"))
+      .toHaveClass("sc-cell-none");
+  });
+
+  it("says nothing due on a status strip's week with nothing decided", () => {
+    renderRoute(<ScorecardTile t={onTime({ shape: "status", tile: "status" })} />);
+    expect(screen.getByTitle("Jan 11: nothing due")).toHaveClass("sc-strip-none");
+    expect(screen.getByTitle("Jan 4: Off track")).toHaveClass("sc-strip-off_track");
+  });
+
   it("lists the requests behind the number on the back, with the ones left out", async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({ "GET /api/requests/kpis/kon/list": LIST });
@@ -177,7 +200,7 @@ describe("the entry form and the KPI form (P18)", () => {
     renderRoute(<ScorecardEntry me={aMe({ role: "ECC", client_company: "c1" })} />);
     const filled = await screen.findByRole("region", { name: "Filled from Requests" });
     expect(within(filled).getByText("Owner rate requests confirmed on time")).toBeInTheDocument();
-    expect(within(filled).getAllByText(/Filled from Requests: nobody types a reading for it/))
+    expect(within(filled).getAllByText("Filled from Requests: nobody types a reading for it"))
       .toHaveLength(2);
     expect(within(filled).getByText("The week of January 18 to 24, 2027: 100% · 1 of 1"))
       .toBeInTheDocument();

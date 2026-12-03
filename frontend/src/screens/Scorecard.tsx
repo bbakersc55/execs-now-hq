@@ -441,8 +441,8 @@ function Grid({ tiles, b }: { tiles: Tile[]; b: Board }) {
                     const w = windowValue(t);
                     return (
                       <td className="sc-cell-td">
-                        <span className={`sc-cell sc-cell-${w?.status ?? (w?.value == null ? "missing" : "none")} sc-cell-window`}
-                          aria-label={`${t.name}, ${b.window.label}: ${w?.value == null ? "no reading" : fmt(t, w.value)}${w?.status ? `, ${STATUS_LABEL[w.status]}` : ""}`}>
+                        <span className={`sc-cell sc-cell-${w?.status ?? (w?.value == null && !w?.nothing_due ? "missing" : "none")} sc-cell-window`}
+                          aria-label={`${t.name}, ${b.window.label}: ${w?.value == null ? (w?.nothing_due ? "nothing due" : "no reading") : fmt(t, w.value)}${w?.status ? `, ${STATUS_LABEL[w.status]}` : ""}`}>
                           {w?.value == null ? "—" : fmt(t, w.value, { bare: true, compact: true })}
                         </span>
                       </td>
