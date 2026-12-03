@@ -24,7 +24,7 @@ from apps.tenancy.models import Membership, Role
 
 from .models import CountersignAuthority, Program, StaffAccess
 
-FLAGS = ("agreements", "signed_pdfs", "intake")
+FLAGS = ("agreements", "signed_pdfs", "intake", "requests_manage")
 
 
 def _active(qs):
@@ -197,17 +197,22 @@ def ticked_or_owner(membership, company, flag: str) -> bool:
 
 def columns_on(company) -> dict:
     """Which ticks the permissions screen shows: agreements and signed PDFs
-    while owner agreements are on, intake while intake forms are on."""
+    while owner agreements are on, intake while intake forms are on, and
+    "Requests: manage" while Requests are on (P18; named only then)."""
     agreements_on = is_on(company)
-    return {"agreements": agreements_on, "signed_pdfs": agreements_on,
-            "intake": bool(company.intake_forms_enabled),
-            # Owner, 2026-11-24: "See full tax numbers", with intake forms.
-            "tax_numbers": bool(company.intake_forms_enabled)}
+    columns = {"agreements": agreements_on, "signed_pdfs": agreements_on,
+               "intake": bool(company.intake_forms_enabled),
+               # Owner, 2026-11-24: "See full tax numbers", with intake forms.
+               "tax_numbers": bool(company.intake_forms_enabled)}
+    if company.requests_enabled:
+        columns["requests_manage"] = True
+    return columns
 
 
 def permissions_company_or_404(request, company_id):
-    """The company, for its permissions screen: intake forms or owner
-    agreements on, and the person may edit it (practice owner, Client owner)."""
+    """The company, for its permissions screen: intake forms, owner
+    agreements or Requests on, and the person may edit it (practice owner,
+    Client owner)."""
     import uuid
 
     from django.http import Http404
@@ -224,7 +229,8 @@ def permissions_company_or_404(request, company_id):
     company = Company.all_objects.filter(pk=company_id, tenant_id=membership.tenant_id,
                                          deleted_at__isnull=True,
                                          is_client_company=True).first()
-    if company is None or not (company.intake_forms_enabled or is_on(company)) \
+    if company is None or not (company.intake_forms_enabled or is_on(company)
+                               or company.requests_enabled) \
             or not may_edit_access(membership, company):
         raise Http404
     return company, membership

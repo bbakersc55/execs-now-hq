@@ -120,6 +120,8 @@ export interface Me {
   has_intake?: boolean;
   /** Owner agreements: may see, send or countersign a company's agreements. */
   has_agreements?: boolean;
+  /** Requests (P18): sees a company's requests, with them switched on. */
+  has_requests?: boolean;
   tenant: string | null;
   client_company: string | null;
   /** True only on a localhost build: gates the development-only controls. */
