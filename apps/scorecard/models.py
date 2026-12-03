@@ -371,6 +371,9 @@ class KpiReading(TenantScopedModel):
     #: refresh. Once the period closes the last value read is the final one
     #: and this is cleared (`feeds.finalise`); typing over it clears it too.
     provisional = models.BooleanField(default=False, db_default=False)
+    #: P18 Requests: a share's counts, {"n": on time, "of": decided}, so a tile
+    #: says "3 of 4" and a window combines its weeks. Null on every other reading.
+    counts = models.JSONField(null=True, blank=True)
 
     class Meta(TenantScopedModel.Meta):
         db_table = "kpi_reading"

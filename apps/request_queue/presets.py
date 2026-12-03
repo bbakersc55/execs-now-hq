@@ -30,6 +30,9 @@ TYPES = {
              "choices": ["Net to the owner",
                          "The guest-facing price, including channel fees"]},
         ],
+        # The scorecard's two KPIs (docs/p18_requests.md, "Scorecard").
+        "kpi_names": {"on_time": "Owner rate requests confirmed on time",
+                      "past_due": "Owner rate requests past due"},
     },
 }
 

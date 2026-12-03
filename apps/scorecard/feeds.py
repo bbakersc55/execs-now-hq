@@ -661,6 +661,11 @@ def run_due_app(tenant_id, today, *, now=None) -> dict:
 def app_source_text(feed) -> str:
     from . import practice
 
+    if feed.measure in practice.REQUEST_MEASURES:
+        # P18: kept current by Requests as each request changes, not once a day.
+        what = practice.REQUEST_MEASURES[feed.measure].lower()
+        return f"From Requests: {feed.param_label or 'requests'}, {what}, kept current " \
+               "as each request changes"
     label = practice.MEASURES.get(feed.measure, (feed.measure,))[0]
     if feed.param_label:
         label = f"{label}: {feed.param_label}"

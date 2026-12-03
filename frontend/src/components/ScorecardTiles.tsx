@@ -3,10 +3,12 @@ import { ReactElement, ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../lib/api";
+import { cap, dayLabel, loggedLater, timeLabel } from "../lib/requests";
 import { SopsForKpi } from "./SopsForKpi";
 import {
   CADENCE_LABEL, CADENCE_NOUN, KpiDef, PersonRow, Point, ROLLUP_WORDS, ReadingHistory,
-  STATUS_LABEL, Status, Tile, fmt, fmtChange, ofTarget, targetText,
+  RequestsKpiList, RequestsKpiRow, STATUS_LABEL, Status, Tile, fmt, fmtChange, ofTarget,
+  targetText,
 } from "../lib/scorecard";
 
 /**
@@ -193,12 +195,14 @@ function footer(t: Tile): string {
   const noun = CADENCE_NOUN[t.cadence];
   const parts = [CADENCE_LABEL[t.cadence]];
   if (t.direction === "lower") parts.push("lower is better");
+  else if (t.requests?.measure === "on_time") parts.push("on time of decided, over the window");
   else parts.push(`${ROLLUP_WORDS[t.rollup]} over the window`);
   if (t.shape === "leaderboard") parts.push(t.leaderboard ? "per person, ranked"
     : "per person");
   else if (t.shape === "my_row") parts.push("only you see this row");
   else if (t.per_person && t.total_label) parts.push(t.total_label);
   else if (t.computed) parts.push(`computed: ${t.computed}`);
+  else if (t.requests) parts.push("filled from Requests");
   else if (t.shape === "status") parts.push(`${t.history.length} ${noun}s of status`);
   else if (t.spark.length > 1) parts.push(`${t.spark.length} ${noun}s shown`);
   return parts.join(" · ");
@@ -211,7 +215,8 @@ export function SoFar({ on }: { on?: boolean }) {
 
 function Big({ def, s }: { def: KpiDef; s: NonNullable<Tile["summary"]> }) {
   return (
-    <div className={`sc-big${s.stale ? " sc-stale" : ""}`}>{fmt(def, s.value)}<SoFar on={s.so_far} /></div>
+    <div className={`sc-big${s.stale ? " sc-stale" : ""}`}>{fmt(def, s.value)}<SoFar on={s.so_far} />
+      {s.counts && <span className="sc-counts"> · {s.counts.n} of {s.counts.of}</span>}</div>
   );
 }
 
@@ -238,6 +243,8 @@ function progressWords(def: KpiDef, s: NonNullable<Tile["summary"]>): string {
 
 function Body({ t }: { t: Tile }) {
   const s = t.summary;
+  // P18: nothing decided in the window: no reading, and nothing missing.
+  if (s?.nothing_due) return <p className="sc-empty">Nothing due</p>;
   if (!s || (s.value === null && t.shape !== "leaderboard")) {
     return <p className="sc-empty">No readings yet.</p>;
   }
@@ -401,10 +408,13 @@ function Back({ t, manage, task }: { t: Tile; manage?: TileManage; task?: TileTa
           {[...t.history].reverse().map((p) => (
             <tr key={p.period_start}>
               <td>{p.label}</td>
-              <td className="money">{fmt(t, p.value)}<SoFar on={p.so_far} />{p.edited && <span className="sc-edited"> edited</span>}</td>
+              <td className="money">{fmt(t, p.value)}<SoFar on={p.so_far} />
+                {p.counts && <span className="sc-muted"> · {p.counts.n} of {p.counts.of}</span>}
+                {p.edited && <span className="sc-edited"> edited</span>}</td>
               <td>
-                {p.status ? STATUS_LABEL[p.status] : p.missing ? "No reading" : "—"}
-                {t.may_enter && p.reading && (
+                {p.status ? STATUS_LABEL[p.status] : p.nothing_due ? "Nothing due"
+                  : p.missing ? "No reading" : "—"}
+                {(t.may_enter || t.requests?.history) && p.reading && (
                   <button className="ghost small" aria-label={`History of ${p.label}`}
                     onClick={(e) => { e.stopPropagation(); setOpen(open === p.reading ? null : p.reading); }}>
                     History</button>)}
@@ -414,10 +424,11 @@ function Back({ t, manage, task }: { t: Tile; manage?: TileManage; task?: TileTa
         </tbody>
       </table>
       {open && <HistoryList reading={open} def={t} />}
+      {t.requests?.list && <RequestsList t={t} />}
       <TaskLine t={t} task={task} front={false} />
       <div className="sc-muted">
         {latest ? (latest.source === "app"
-          ? <>Latest worked out from this app
+          ? <>Latest worked out from {t.requests ? "Requests" : "this app"}
             {latest.entered_at ? ` on ${new Date(latest.entered_at).toLocaleDateString()}` : ""}.</>
           : latest.source === "reviews"
           ? <>Latest worked out from Google reviews
@@ -453,12 +464,86 @@ function Back({ t, manage, task }: { t: Tile; manage?: TileManage; task?: TileTa
             <>
               <button type="button" className="small" aria-label={`Edit ${t.name}`}
                 onClick={manage.onEdit}>Edit</button>
-              {feedButtons(t, manage)}
+              {/* P18: Requests fill it; no other feed is offered. */}
+              {!t.requests && feedButtons(t, manage)}
               <button type="button" className="ghost small" aria-label={`Archive ${t.name}`}
                 onClick={() => setArchiving(true)}>Archive</button>
             </>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** P18: the list behind a Requests KPI's number, for the window shown: only
+ *  for who sees the company's requests (the server says so, and checks). */
+function RequestsList({ t }: { t: Tile }) {
+  const r = t.requests!;
+  const q = useQuery<RequestsKpiList>({
+    queryKey: ["requests-kpi-list", t.id, r.first, r.last],
+    queryFn: () => api.get<RequestsKpiList>(
+      `/api/requests/kpis/${t.id}/list?first=${r.first}&last=${r.last}`),
+  });
+  if (q.isError) return <p className="sc-muted">The requests behind this number couldn't be
+    loaded.</p>;
+  if (!q.data) return <p className="sc-muted">Loading the requests…</p>;
+  const d = q.data;
+  const zone = d.time_zone;
+  const link = (row: RequestsKpiRow) => (
+    <Link to={`/requests/${r.company}/r/${row.id}`}>{row.label}</Link>);
+  const at = (iso: string) => timeLabel(iso, zone);
+  if (d.measure === "past_due") {
+    return (
+      <div className="sc-requests" role="region" aria-label={`The requests behind ${t.name}`}>
+        <div className="sc-entry-title">
+          {d.open ? "Past due now" : `Past due at the end of ${d.label}`}: {d.count}</div>
+        {d.rows.length > 0 && (
+          <div className="sc-requests-scroll">
+            <table className="sc-back-table sc-requests-table">
+              <thead><tr><th>Request</th><th>Due</th><th>How late</th></tr></thead>
+              <tbody>{d.rows.map((row) => (
+                <tr key={row.id}>
+                  <td>{link(row)}{row.corrected && <span className="sc-edited"> corrected</span>}
+                    <div>{row.homeowner}</div><div className="sc-muted">{row.unit}</div></td>
+                  <td>{dayLabel(row.due_on)}</td>
+                  <td>{cap(row.standing)}<div className="sc-muted">{row.assignee || "Nobody"}</div></td>
+                </tr>))}</tbody>
+            </table>
+          </div>)}
+      </div>
+    );
+  }
+  return (
+    <div className="sc-requests" role="region" aria-label={`The requests behind ${t.name}`}>
+      <div className="sc-entry-title">{d.n} of {d.of} confirmed on time</div>
+      {d.counted.length > 0 && (
+        <div className="sc-requests-scroll">
+          <table className="sc-back-table sc-requests-table">
+            <thead><tr><th>Request</th><th>When</th><th>On time</th></tr></thead>
+            <tbody>{d.counted.map((row) => (
+              <tr key={row.id}>
+                <td>{link(row)}{row.corrected && <span className="sc-edited"> corrected</span>}
+                  <div>{row.homeowner}</div><div className="sc-muted">{row.unit}</div></td>
+                <td>
+                  <div>Arrived {dayLabel(row.arrived_on)}</div>
+                  <div>Logged {at(row.logged_at)}</div>
+                  {row.logged_later > 0 && <div className="sc-muted">
+                    {loggedLater(row.logged_later)}</div>}
+                  <div>Due {dayLabel(row.due_on)}</div>
+                  <div>{row.confirmed_at ? `Confirmed ${at(row.confirmed_at)}` : "Open"}</div>
+                </td>
+                <td>{cap(row.standing)}<div className="sc-muted">{row.assignee || "Nobody"}</div></td>
+              </tr>))}</tbody>
+          </table>
+        </div>)}
+      {d.left_out.length > 0 && (
+        <>
+          <div className="sc-entry-title">Left out</div>
+          <ul className="sc-requests-out">{d.left_out.map((row) => (
+            <li key={row.id}>{link(row)}, {row.homeowner}, {row.unit}: withdrawn.
+              {row.reason ? ` ${row.reason}` : ""}</li>))}</ul>
+        </>
       )}
     </div>
   );

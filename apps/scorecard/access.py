@@ -233,6 +233,16 @@ class Reader:
     # --- what they enter --------------------------------------------------------
 
     def may_enter(self, kpi) -> bool:
+        # P18: a KPI fed by Requests is feed only: nobody enters a reading.
+        from .practice import requests_measure
+
+        if requests_measure(kpi):
+            return False
+        return self.would_enter(kpi)
+
+    def would_enter(self, kpi) -> bool:
+        """Would enter it, were it typed: on a feed-only KPI, who is shown its
+        line on the entry form and its readings' history."""
         if kpi.is_computed or not self.sees_kpi(kpi) or self.only_looks:
             return False
         if self.enters_any or kpi.reading_owner_id == self.user_id:
@@ -256,8 +266,9 @@ class Reader:
         return tracked & {self.membership.pk}
 
     def sees_history_of(self, kpi) -> bool:
-        """A reading's history is one click away for anyone who can enter it."""
-        return self.may_enter(kpi)
+        """A reading's history is one click away for anyone who can enter it
+        (on a feed-only KPI, for whoever would, were it typed)."""
+        return self.would_enter(kpi)
 
 
 def company_for(request, company_id):

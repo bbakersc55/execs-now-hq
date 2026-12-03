@@ -54,6 +54,43 @@ FITS = {"count": {"count", "number"}, "percent": {"percent"}, "money": {"money"}
 SNAPSHOT = {"cash_on_hand", "cash_low_90"}
 PROPOSAL_CODE = "proposal_given"
 
+#: P18 Requests (docs/p18_requests.md, "Scorecard"): "From this app" for a client
+#: company, these two measures only, each with a request type as its setting.
+#: Never in the menu above: `manage.py request_queue <company> on` makes their
+#: KPIs and apps/request_queue/feeds.py keeps their readings. Feed only.
+REQUESTS_ON_TIME = "requests_on_time"
+REQUESTS_PAST_DUE = "requests_past_due"
+REQUEST_MEASURES = {REQUESTS_ON_TIME: "Confirmed on time", REQUESTS_PAST_DUE: "Past due"}
+
+
+def requests_measure(kpi):
+    """The Requests measure feeding `kpi`, or None. Such a KPI is feed only:
+    nobody types, sends or approves a reading for it."""
+    from django.core.exceptions import ObjectDoesNotExist
+
+    try:
+        feed = kpi.app_feed
+    except ObjectDoesNotExist:
+        return None
+    if feed is None or not feed.active or feed.measure not in REQUEST_MEASURES:
+        return None
+    return feed.measure
+
+
+REQUESTS_FEED_KEPT = "Filled from Requests: its feed stays as Requests set it."
+
+
+def requests_feed_refusal(kpi):
+    """A Requests KPI keeps the feed the command gave it (docs/p18_requests.md,
+    "Scorecard"): no other feed replaces it, and its feed isn't stopped from
+    the scorecard; switching Requests off is the command's. Setting any feed
+    stops a KPI's others, so each feed's set and stop asks this first."""
+    if requests_measure(kpi) is None:
+        return None
+    from rest_framework.response import Response
+
+    return Response({"detail": REQUESTS_FEED_KEPT}, status=409)
+
 
 class MeasureRefused(ValueError):
     pass

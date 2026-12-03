@@ -49,8 +49,13 @@ def read_feeds(tenant_id: str) -> dict:
         from apps.scorecard import rails
 
         rails_done = rails.run_due(tenant.pk, today)
+        # P18: Requests' KPIs, reread once a company's day has changed (a
+        # deadline passes at its midnight); a change to a request rereads at once.
+        from apps.request_queue import feeds as request_feeds
+
+        requests_done = request_feeds.run_due(tenant.pk)
         # A period that has closed keeps its last "so far" as its reading.
         final = feeds.finalise(tenant.pk, today)
         return {"sheets": sheets_done, "track": track_done, "app": app_done,
                 "hubspot": hubspot_done, "besty": besty_done, "reviews": reviews_done,
-                "rails": rails_done, "finalised": final}
+                "rails": rails_done, "requests": requests_done, "finalised": final}

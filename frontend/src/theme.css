@@ -1610,6 +1610,9 @@ button.sc-tab.on { border-bottom-color: var(--navy); color: var(--navy); font-we
 .sc-back { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .sc-back-table { font-size: 12px; width: 100%; }
 .sc-back-table td, .sc-back-table th { padding: 2px 4px; }
+/* P18: the list behind a Requests number stays inside its tile. */
+.sc-requests-scroll { max-width: 100%; overflow-x: auto; }
+.sc-requests-table td { vertical-align: top; }
 .sc-back-table button.ghost.small { padding: 0 6px; font-size: 11px; height: auto; margin-left: 4px; }
 .sc-history ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
 .sc-foot, .sc-legend { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;

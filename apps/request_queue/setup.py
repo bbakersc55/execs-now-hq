@@ -84,8 +84,10 @@ def switch_on(company, *, type_key, assignee_email, page_name) -> list[str]:
 
 
 def kpis(company, type_, page, owner) -> list[str]:
-    """The scorecard's two KPIs: build step 5 makes them here."""
-    return []
+    """The scorecard's two KPIs, found by their feed (`feeds.ensure_kpis`)."""
+    from . import feeds
+
+    return feeds.ensure_kpis(company, type_, page, owner)
 
 
 def describe(company) -> list[str]:

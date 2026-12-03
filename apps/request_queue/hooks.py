@@ -33,4 +33,8 @@ def _notices(req, *, weeks, told):
 
 
 def _scorecard(req, *, weeks, told):
-    """Step 5."""
+    """The weeks the change touched, reread at once (`feeds.reread`)."""
+    from . import feeds
+
+    if weeks:
+        feeds.reread(req.company, req.type_id, days=weeks)

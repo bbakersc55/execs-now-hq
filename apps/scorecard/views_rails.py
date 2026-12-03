@@ -47,7 +47,7 @@ from apps.accounts.ratelimit import RateLimit, client_ip, shared_count, too_many
 from apps.tenancy.context import tenant_context
 from apps.tenancy.models import AuditEvent, Role
 
-from . import feeds, rails, rails_ai, safe_http
+from . import feeds, practice, rails, rails_ai, safe_http
 from .models import (ApiConnection, CompanyWebhook, Kpi, KpiApiFeed, KpiMcpFeed, KpiReading,
                      KpiWebhookFeed, McpConnection, WebhookDelivery)
 from .views import Base, _reader, _refuse_setup, _today, _uuid_or_404
@@ -253,6 +253,8 @@ class WebhookFeedView(Base):
         if (refusal := _refuse_setup(reader)):
             return refusal
         kpi = _kpi(reader, request.data.get("kpi"))
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return refusal
         try:
             _one_number(kpi)
         except rails.RailRefused as exc:
@@ -285,6 +287,8 @@ class WebhookFeedView(Base):
         if (refusal := _refuse_setup(reader)):
             return refusal
         kpi = _kpi(reader, request.query_params.get("kpi"))
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return refusal
         KpiWebhookFeed.objects.filter(kpi=kpi).update(active=False)
         Kpi.all_objects.filter(pk=kpi.pk, feed=Kpi.Feed.WEBHOOK).update(feed=Kpi.Feed.HAND)
         return Response({"stopped": True})
@@ -527,6 +531,8 @@ class _RailFeed(Base):
         if (refusal := _refuse_setup(reader)):
             return None, None, None, refusal
         kpi = _kpi(reader, data.get("kpi"))
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return None, None, None, refusal
         _uuid_or_404(data.get("connection"))
         connection = self.connection_model.objects.filter(
             pk=data.get("connection"), company=reader.company).first()
@@ -571,6 +577,8 @@ class _RailFeed(Base):
         if (refusal := _refuse_setup(reader)):
             return refusal
         kpi = _kpi(reader, request.query_params.get("kpi"))
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return refusal
         self.model.objects.filter(kpi=kpi).update(active=False)
         Kpi.all_objects.filter(pk=kpi.pk, feed=self.kind).update(feed=Kpi.Feed.HAND)
         return Response({"stopped": True})

@@ -369,9 +369,13 @@ function KpiForm({ me, state, kpi, onDone, onCancel, initial }: {
     },
     onError: (e: Error) => setError({ text: e.message, field: (e as { data?: { field?: string } }).data?.field }),
   });
+  // P18: what Requests decide for their KPIs stays as Requests set it.
+  const fixed = !!kpi?.requests;
+  const byRequests = (k: string) => fixed && REQUESTS_FIXED.includes(k);
   const choice = (k: string, label: string, options: Record<string, string>) => (
-    <label className="sc-form-field"><span>{label}</span>
-      <select value={String(d[k] ?? "")}
+    <label className="sc-form-field"><span>{label}{byRequests(k) && <span className="small muted">
+      {" "}· Set by Requests</span>}</span>
+      <select value={String(d[k] ?? "")} disabled={byRequests(k)}
         onChange={(e) => (k === "cadence" ? setCadence(e.target.value) : set(k, e.target.value))}>
         {Object.entries(options).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select></label>
@@ -422,6 +426,8 @@ function KpiForm({ me, state, kpi, onDone, onCancel, initial }: {
           <button type="button" className="primary small" disabled={save.isPending}
             onClick={() => save.mutate(true)}>Change them together and save</button></Banner>
       ) : error && <Banner kind="bad">{error.text}</Banner>}
+      {fixed && <p className="small muted">Filled from Requests. What Requests decide is marked
+        "Set by Requests"; the name, page, target and the rest are yours to change.</p>}
       <div className="sc-form-grid">
         {text("name", "Name", { maxLength: 120, placeholder: "Occupancy" })}
         {choice("page", "Page", Object.fromEntries(livePages.map((p) => [p.id, p.name])))}
@@ -449,7 +455,7 @@ function KpiForm({ me, state, kpi, onDone, onCancel, initial }: {
         {d.audience === "team" && choice("audience_team", "Team",
           Object.fromEntries(state.teams.map((t) => [t.id, t.name])))}
         {choice("strategy_component", "Strategy component", COMPONENTS)}
-        {!d.formula && (
+        {!d.formula && !fixed && (
           <SourceSelect id={`sc-source-${kpi?.id ?? "new"}`} value={sourceNow} onChange={setSource}
             practice={practice} computed={!!d.formula} perPerson={!!d.per_person}
             recommended={me?.recommended_feeds} />)}
@@ -469,9 +475,10 @@ function KpiForm({ me, state, kpi, onDone, onCancel, initial }: {
           ))}
         </div>
       )}
-      <label className="sc-check"><input type="checkbox" checked={!!d.formula}
+      <label className="sc-check"><input type="checkbox" checked={!!d.formula} disabled={fixed}
         onChange={(e) => set("formula", e.target.checked ? "ratio" : "")} /> Computed: worked out
-        from two other {w.kpis} on the same cadence, and never entered</label>
+        from two other {w.kpis} on the same cadence, and never entered
+        {fixed && <span className="small muted"> · Set by Requests</span>}</label>
       {!!d.formula && (
         <div className="sc-form-grid">
           {choice("source_a", `First ${w.kpi}`, sources)}
@@ -487,11 +494,13 @@ function KpiForm({ me, state, kpi, onDone, onCancel, initial }: {
             base={[{ kind: "value", label: "Its readings" }, { kind: "target", label: "Its target" }]} />
         </div>
       )}
-      <label className="sc-check"><input type="checkbox" checked={!!d.helper}
+      <label className="sc-check"><input type="checkbox" checked={!!d.helper} disabled={fixed}
         onChange={(e) => set("helper", e.target.checked)} /> Helper: not shown as a tile. It still feeds
-        the targets and formulas that use it.</label>
+        the targets and formulas that use it.
+        {fixed && <span className="small muted"> · Set by Requests</span>}</label>
       {!d.formula && <label className="sc-check"><input type="checkbox" checked={!!d.per_person}
-        onChange={(e) => set("per_person", e.target.checked)} /> Per person: one reading per person</label>}
+        disabled={fixed} onChange={(e) => set("per_person", e.target.checked)} /> Per person: one
+        reading per person{fixed && <span className="small muted"> · Set by Requests</span>}</label>}
       {!d.formula && !!d.per_person && (
         <div className="sc-people">
           {state.people.length === 0 && <span className="small muted">The company has no portal users yet.</span>}
@@ -517,13 +526,16 @@ function KpiForm({ me, state, kpi, onDone, onCancel, initial }: {
           <span className="small muted">Its {SOURCE_WORD(sourceNow)} settings open here once it is added.</span>)}
       </div>
     </form>
-    {kpi && !d.formula && (
+    {kpi && !d.formula && !fixed && (
       <SourcePanel companyId={state.company.id} kpiId={kpi.id} kpiName={kpi.name}
         chosen={sourceNow} current={current} owner={owner} practiceName={clientName}
         onSaved={onDone} onCancel={() => setSource(current ?? "hand")} />)}
     </>
   );
 }
+
+/** P18: the selects Requests decide for their two KPIs ("Set by Requests"). */
+const REQUESTS_FIXED = ["kind", "direction", "cadence", "rollup"];
 
 /** "Google Sheet", "Track PMS", … for the sentences above. */
 function SOURCE_WORD(kind: SourceKind) {

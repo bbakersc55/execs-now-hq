@@ -15,6 +15,8 @@ POST  /api/requests/<id>/reassign                  {assignee}
 POST  /api/requests/<id>/edit                      {changes, reason}
 POST  /api/requests/<id>/correct                   {field, value, reason}
 POST  /api/requests/<id>/withdraw                  {reason}
+GET   /api/requests/kpis/<kpi id>/list             ?first=&last=: the list behind a
+                                                    Requests KPI's number
 """
 
 from __future__ import annotations
@@ -137,3 +139,39 @@ class ActionView(Base):
             raise Http404
         req.refresh_from_db()
         return Response(payloads.request_page(req, who, now=timezone.now()))
+
+
+class KpiListView(Base):
+    """The list behind a Requests KPI's number, for the window shown
+    (docs/p18_requests.md, "The list behind each number"). Only for who sees
+    the company's requests: anyone else, a practice assistant who sees the
+    tile included, gets a 404."""
+
+    def get(self, request, kpi_id):
+        from datetime import date
+
+        from apps.scorecard import periods as P
+        from apps.scorecard.models import KpiAppFeed
+
+        from . import feeds
+
+        membership = getattr(request, "membership", None)
+        if membership is None or not access._uuid(kpi_id):
+            raise Http404
+        feed = (KpiAppFeed.all_objects.select_related("kpi", "kpi__scorecard",
+                                                      "kpi__scorecard__company")
+                .filter(kpi_id=kpi_id, tenant_id=membership.tenant_id, active=True,
+                        measure__in=feeds.MEASURES, kpi__archived_at__isnull=True).first())
+        if feed is None or not access.Access(membership, feed.kpi.scorecard.company).sees:
+            raise Http404
+        try:
+            first = date.fromisoformat(request.query_params.get("first") or "")
+            last = date.fromisoformat(request.query_params.get("last") or "")
+        except ValueError:
+            return Response({"detail": "The window needs a first and a last day."},
+                            status=400)
+        if first > last or (last - first).days > 3 * 366:
+            return Response({"detail": "That isn't a window."}, status=400)
+        kpi = feed.kpi
+        starts = P.starts_between(first, last, kpi.cadence, kpi.scorecard.week_start)
+        return Response(feeds.list_for(feed, starts))
