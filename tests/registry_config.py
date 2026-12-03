@@ -536,3 +536,10 @@ from apps.request_queue.models import BusinessCalendar, ClosedDay  # noqa: E402
 # P18 Requests (docs/p18_requests.md): a company's calendar and closed days.
 register(BusinessCalendar, factories.RequestCalendarFactory, api_exposed=True)
 register(ClosedDay, factories.RequestClosedDayFactory, api_exposed=True)
+
+from apps.request_queue.models import LoggedRequest, RequestEvent, RequestType  # noqa: E402
+
+# P18 Requests: the types, the requests and their history.
+register(RequestType, factories.RequestTypeFactory, api_exposed=True)
+register(LoggedRequest, factories.LoggedRequestFactory, api_exposed=True)
+register(RequestEvent, factories.RequestEventFactory, api_exposed=True)

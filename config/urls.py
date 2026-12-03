@@ -76,6 +76,7 @@ urlpatterns = [
     path("api/", include("apps.esign.urls")),
     path("api/", include("apps.intake.urls")),
     path("api/", include("apps.agreements.urls")),
+    path("api/", include("apps.request_queue.urls")),
     # Intake forms, the owner's side (docs/p14_intake_forms.md): a personal
     # link, no session. White label: nothing here names the practice.
     path("api/f/<str:token>", intake_public.form_page, name="intake-form"),
