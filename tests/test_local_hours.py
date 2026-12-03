@@ -12,6 +12,7 @@ import pytest
 from django.core.management import call_command
 from django_q.models import Schedule
 
+from apps.tenancy.demo.clock import at
 from apps.tenancy.management.commands import ensure_schedules as E
 
 from . import registry_config  # noqa: F401
@@ -79,21 +80,24 @@ def test_a_run_about_to_be_taken_is_left_to_the_scheduler(denver):
 
 @pytest.mark.django_db
 def test_every_daily_job_with_an_hour_is_kept_and_the_pass_is_scheduled(denver):
-    call_command("ensure_schedules", stdout=open("/dev/null", "w"))
-    hourly = Schedule.objects.get(name=f"tenancy.keep_local_hours:{denver.slug}")
-    assert hourly.schedule_type == Schedule.HOURLY
-    daily = [(name, hour) for name, _f, kind, _m, hour in E.SCHEDULES
-             if kind == Schedule.DAILY and hour is not None]
-    assert {"billing.run_invoice_schedules", "billing.charge_subscription",
-            "billing.run_autopay"} <= {name for name, _ in daily}
     late = utc(2026, 12, 1, 0)
-    for name, hour in daily:
-        Schedule.objects.filter(name=f"{name}:{denver.slug}").update(
-            next_run=E.on_local_hour(denver, hour, late + timedelta(days=1)) - timedelta(hours=1))
-    from apps.tenancy.tasks import keep_local_hours
+    # The clock pinned before the runs it moves: a run already past is the
+    # scheduler's to take, and the pass leaves it alone.
+    with at(late):
+        call_command("ensure_schedules", stdout=open("/dev/null", "w"))
+        hourly = Schedule.objects.get(name=f"tenancy.keep_local_hours:{denver.slug}")
+        assert hourly.schedule_type == Schedule.HOURLY
+        daily = [(name, hour) for name, _f, kind, _m, hour in E.SCHEDULES
+                 if kind == Schedule.DAILY and hour is not None]
+        assert {"billing.run_invoice_schedules", "billing.charge_subscription",
+                "billing.run_autopay"} <= {name for name, _ in daily}
+        for name, hour in daily:
+            Schedule.objects.filter(name=f"{name}:{denver.slug}").update(
+                next_run=E.on_local_hour(denver, hour, late + timedelta(days=1)) - timedelta(hours=1))
+        from apps.tenancy.tasks import keep_local_hours
 
-    assert keep_local_hours(str(denver.pk)) == len(daily)
-    for name, hour in daily:
-        row = Schedule.objects.get(name=f"{name}:{denver.slug}")
-        local = row.next_run.astimezone(E.ZoneInfo("America/Denver"))
-        assert (local.hour, local.minute) == (hour, 0), name
+        assert keep_local_hours(str(denver.pk)) == len(daily)
+        for name, hour in daily:
+            row = Schedule.objects.get(name=f"{name}:{denver.slug}")
+            local = row.next_run.astimezone(E.ZoneInfo("America/Denver"))
+            assert (local.hour, local.minute) == (hour, 0), name

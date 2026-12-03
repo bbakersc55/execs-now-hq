@@ -176,15 +176,17 @@ def emails_to(address, **more):
 
 @pytest.mark.django_db
 def test_the_practice_owner_sets_up_automatic_billing_and_it_waits(waiting, api, ff, cf, fcc):
-    shown = get(api, ff, ROOT).json()
-    [row] = [r for r in shown if r["id"] == str(waiting.pk)]
-    assert row["mode"] == "auto" and row["days_of_month"] == [1, 15]
-    assert row["automatic"]["state"] == "waiting"
-    assert row["automatic"]["state_label"] == f"Waiting for {fcc.client_company.name} to agree"
-    assert row["automatic"]["next_billing_on"] == "2026-12-01"
-    # Only the practice owner: it charges a card.
-    refused = set_up(api, cf, fcc, waiting.contact)
-    assert refused.status_code in (403, 404)
+    # Read on the day it was set up: the next billing date depends on today.
+    with at(date(2026, 11, 16)):
+        shown = get(api, ff, ROOT).json()
+        [row] = [r for r in shown if r["id"] == str(waiting.pk)]
+        assert row["mode"] == "auto" and row["days_of_month"] == [1, 15]
+        assert row["automatic"]["state"] == "waiting"
+        assert row["automatic"]["state_label"] == f"Waiting for {fcc.client_company.name} to agree"
+        assert row["automatic"]["next_billing_on"] == "2026-12-01"
+        # Only the practice owner: it charges a card.
+        refused = set_up(api, cf, fcc, waiting.contact)
+        assert refused.status_code in (403, 404)
 
 
 @pytest.mark.django_db
@@ -217,18 +219,20 @@ def test_the_owner_emails_the_client_owner_the_link(waiting, api, ff, fcc):
 
 @pytest.mark.django_db
 def test_the_client_reads_short_terms_and_must_save_a_card_to_agree(waiting, api, fcc):
-    [row] = get(api, fcc, PORTAL).json()
-    words = row["words"]
-    assert "What is billed: Operations support ($1,500.00)." in words
-    assert "Total each time: $1,500.00." in words
-    # 2026-11-17.2: the schedule on its own line, and the standing sentence.
-    assert "\nBilled on the 1st and 15th of each month.\n" in words
-    assert "\nFirst billing date: December 1, 2026.\n" in words
-    assert "Month to month." in words and "Stop automatic billing" in words
-    assert ("\nIf you stop, billing continues through the end of the following month. Every "
-            "billing date through then is billed, and nothing after.") in words
-    no_card = agree(api, fcc, waiting)
-    assert no_card.status_code == 409 and "Save a card first" in no_card.json()["detail"]
+    # Read on the day it was set up: the first billing date shown depends on today.
+    with at(date(2026, 11, 16)):
+        [row] = get(api, fcc, PORTAL).json()
+        words = row["words"]
+        assert "What is billed: Operations support ($1,500.00)." in words
+        assert "Total each time: $1,500.00." in words
+        # 2026-11-17.2: the schedule on its own line, and the standing sentence.
+        assert "\nBilled on the 1st and 15th of each month.\n" in words
+        assert "\nFirst billing date: December 1, 2026.\n" in words
+        assert "Month to month." in words and "Stop automatic billing" in words
+        assert ("\nIf you stop, billing continues through the end of the following month. Every "
+                "billing date through then is billed, and nothing after.") in words
+        no_card = agree(api, fcc, waiting)
+        assert no_card.status_code == 409 and "Save a card first" in no_card.json()["detail"]
 
 
 @pytest.mark.django_db
