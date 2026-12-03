@@ -16,11 +16,18 @@ MOST_ROWS = 500
 #: The time zones the settings offer (the calendar's own is added if missing).
 TIME_ZONES = ("America/New_York", "America/Chicago", "America/Denver", "America/Phoenix",
               "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu")
-FIELD_LABELS = {"arrived_on": "Arrived", "step_at": "Implemented or declined",
-                "confirmed_at": "Confirmed to owner", "deadline_days": "Deadline",
-                "due_on": "Due", "assignee": "Assignee", "arrived_by": "How it arrived",
+#: The history's words for each field. The corrected times use the Correct
+#: form's own (RequestDetail.tsx, CORRECT_LABEL).
+FIELD_LABELS = {"arrived_on": "The day it arrived", "step_at": "When it was implemented or declined",
+                "confirmed_at": "When it was confirmed", "deadline_days": "The deadline",
+                "due_on": "The due day", "assignee": "Assignee", "arrived_by": "How it arrived",
                 "words": "The owner's words", "follows": "Follows",
-                "withdrawn_at": "Withdrawn", "step": "Implemented or declined"}
+                "withdrawn_at": "Withdrawn", "step": "Step 1"}
+
+#: How the page says each field's values: a time and a day in the company's
+#: time zone, a number of business days; anything else as it is.
+SHAPES = {"step_at": "time", "confirmed_at": "time", "withdrawn_at": "time",
+          "arrived_on": "day", "due_on": "day", "deadline_days": "days"}
 
 
 def _name(user) -> str:
@@ -109,11 +116,13 @@ def queue(company, who: A.Access, *, view, q, now) -> dict:
     }
 
 
-def _show(field, value, names) -> str:
+def _show(field, value, names, labels=None) -> str:
     if value in (None, ""):
         return ""
     if field == "assignee":
         return names.get(str(value), "someone no longer at the company")
+    if field == "follows":
+        return (labels or {}).get(str(value), "a request no longer listed")
     if field == "step" and isinstance(value, dict):
         return f"{Step(value['step']).label}: {value.get('line', '')}"
     if field == "arrived_by":
@@ -128,14 +137,28 @@ def _history(req, names) -> list:
     # A due day worked out again is written in the same instant as the
     # correction that moved it, so it is put after that correction even
     # where the two times can't be told apart (a clock pinned in a test).
-    for e in sorted(rows, key=lambda e: (e.at, e.created_at, e.field == "due_on")):
-        events.append({
+    rows = sorted(rows, key=lambda e: (e.at, e.created_at, e.field == "due_on"))
+    # A "follows" edit keeps request ids: shown as the requests' numbers.
+    ids = {str(v) for e in rows if e.field == "follows" for v in (e.old, e.new) if v}
+    labels = {str(r.pk): r.label for r in LoggedRequest.all_objects.filter(
+        company_id=req.company_id, pk__in=ids)} if ids else {}
+    type_labels = {f["key"]: f["label"] for f in (req.type.fields or [])}
+    for e in rows:
+        entry = {
             "kind": e.kind, "kind_label": RequestEvent.Kind(e.kind).label,
             "actor": _name(e.actor), "at": _iso(e.at), "field": e.field,
-            "field_label": FIELD_LABELS.get(e.field, e.field.replace("_", " ").capitalize()),
-            "old": _show(e.field, e.old, names), "new": _show(e.field, e.new, names),
-            "reason": e.reason,
-        })
+            "field_label": FIELD_LABELS.get(e.field) or type_labels.get(e.field)
+            or e.field.replace("_", " ").capitalize(),
+            "old": _show(e.field, e.old, names, labels),
+            "new": _show(e.field, e.new, names, labels),
+            "reason": e.reason, "shape": SHAPES.get(e.field, "text"),
+        }
+        if e.kind == RequestEvent.Kind.STEP and isinstance(e.new, dict) \
+                and e.new.get("step") in Step.values:
+            # A step reads as what was done: "Implemented: $289 a night Jul 1-7".
+            entry.update(kind_label=Step(e.new["step"]).label, field_label="", old="",
+                         new=e.new.get("line", ""))
+        events.append(entry)
     return events
 
 
@@ -150,7 +173,9 @@ def request_page(req, who: A.Access, *, now) -> dict:
                    LoggedRequest.all_objects.filter(follows=req).order_by("number")]
     rule = A.rule_refusal(req, who.user_id)
     may_correct, why_correct = {}, {}
-    if who.corrects:
+    # A withdrawn request changes no more (services refuse it), so nothing
+    # on it is offered, and no reason is given for what isn't.
+    if who.corrects and req.withdrawn_at is None:
         for field, step in (("arrived_on", None), ("deadline_days", None),
                             ("step_at", "step"), ("confirmed_at", "confirmed")):
             if field == "step_at" and not req.step_at:
@@ -192,12 +217,12 @@ def request_page(req, who: A.Access, *, now) -> dict:
             "confirm": bool(records and req.step and req.confirmed_at is None
                             and req.withdrawn_at is None),
             "reassign": bool(who.manages and req.is_open),
-            "edit": bool(who.manages and not rule),
+            "edit": bool(who.manages and not rule and req.withdrawn_at is None),
             "withdraw": bool(who.manages and not rule and req.withdrawn_at is None),
             "correct": may_correct,
         },
         # Where Bryan's rule stops someone who could otherwise: the reason, shown.
-        "why": {"edit": rule if who.manages and rule else "",
+        "why": {"edit": rule if who.manages and rule and req.withdrawn_at is None else "",
                 "withdraw": rule if who.manages and rule and req.withdrawn_at is None else "",
                 "correct": why_correct},
         "assignees": [{"id": str(u.pk), "name": _name(u)}

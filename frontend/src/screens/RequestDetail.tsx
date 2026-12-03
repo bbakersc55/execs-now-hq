@@ -10,8 +10,21 @@ import { Banner, Card, Pill } from "../components/ui";
 import type { Me } from "../lib/api";
 import {
   ARRIVED_BY, cap, dayLabel, localInput, loggedLater, requests, timeLabel, type Correctable,
-  type RequestPage, type Settings,
+  type HistoryEvent, type RequestPage, type Settings,
 } from "../lib/requests";
+
+/** A confirmation's or withdrawal's value is its own time, already shown
+ *  above the entry. */
+const ITS_OWN_TIME = new Set(["confirmed", "withdrawn"]);
+
+/** A history value as the page says it: times and days in the company's time
+ *  zone, as everywhere else on the page. */
+function shown(h: HistoryEvent, value: string, timeZone: string): string {
+  if (h.shape === "time") return timeLabel(value, timeZone);
+  if (h.shape === "day") return dayLabel(value);
+  if (h.shape === "days") return `${value} business day${value === "1" ? "" : "s"}`;
+  return value;
+}
 
 const CORRECT_LABEL: Record<Correctable, string> = {
   arrived_on: "The day it arrived", deadline_days: "The deadline",
@@ -102,7 +115,9 @@ export function RequestDetail({ me: _me }: { me: Me }) {
           {data.history.map((h, i) => (
             <li key={i}><span className="small muted">{timeLabel(h.at, tz)} · {h.actor}</span>
               <br /><strong>{h.kind_label}</strong>
-              {(h.old || h.new) && <>: {h.field_label} {h.old && <>{h.old} → </>}{h.new || "cleared"}
+              {(h.old || h.new) && !ITS_OWN_TIME.has(h.kind) && <>
+                : {h.field_label && <>{h.field_label} </>}
+                {h.old && <>{shown(h, h.old, tz)} → </>}{h.new ? shown(h, h.new, tz) : "cleared"}
               </>}
               {h.reason && <span className="muted"> ({h.reason})</span>}</li>
           ))}

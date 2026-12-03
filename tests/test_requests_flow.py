@@ -287,6 +287,69 @@ def test_a_withdrawal_has_a_reason_and_cannot_be_undone(skyrun, rate, member, ma
 
 
 @pytest.mark.django_db
+def test_a_withdrawn_request_offers_no_change_and_takes_none(skyrun, rate, member, manager):
+    req = logged(member, skyrun, rate)["id"]
+    gone = act(manager, req, "withdraw", {"reason": "A duplicate"})
+    assert gone.status_code == 200, gone.content
+    page = gone.json()
+    assert page["may"] == {"step": False, "confirm": False, "reassign": False, "edit": False,
+                           "withdraw": False, "correct": {}}
+    assert page["why"] == {"edit": "", "withdraw": "", "correct": {}}
+    for action, body in (("edit", {"changes": {"unit": "Silver Star 205"}, "reason": "r"}),
+                         ("correct", {"field": "deadline_days", "value": 3, "reason": "r"})):
+        r = act(manager, req, action, body)
+        assert r.status_code == 409 and "nothing on it changes now" in detail(r), r.content
+
+
+@pytest.mark.django_db
+def test_the_history_says_what_happened_in_words(skyrun, rate, matt, member, manager):
+    """Each entry carries its values' shape (a time, a day, business days or
+    words) for the page to say in the company's words. A step reads as what
+    was done, a "follows" link as the earlier request's number, and an edited
+    field of the type by the type's own label. The stored values don't change."""
+    first = logged(member, skyrun, rate)["id"]
+    req = logged(member, skyrun, rate, arrived="2027-02-02")["id"]
+    assert act(matt, req, "step", {"step": "implemented",
+                                   "line": "$289 a night Jul 1-7"}).status_code == 200
+    assert act(matt, req, "confirm", when=moment(date(2027, 2, 3), 15)).status_code == 200
+    for minute, body in ((0, {"field": "confirmed_at", "value": "2027-02-03T14:30",
+                              "reason": "Called at 2:30"}),
+                         (10, {"field": "arrived_on", "value": "2027-02-01",
+                               "reason": "It came on Monday"}),
+                         (20, {"field": "deadline_days", "value": 3,
+                               "reason": "Agreed with the owner"})):
+        r = act(manager, req, "correct", body, when=moment(date(2027, 2, 3), 16, minute))
+        assert r.status_code == 200, r.content
+    r = act(manager, req, "edit", {"changes": {"follows": first, "unit": "Silver Star 205"},
+                                   "reason": "The same owner"},
+            when=moment(date(2027, 2, 3), 17))
+    assert r.status_code == 200, r.content
+    by = {}
+    for h in r.json()["history"]:
+        by.setdefault((h["kind"], h["field"]), []).append(h)
+    step = by[("step", "step")][0]
+    assert (step["kind_label"], step["field_label"], step["old"], step["new"],
+            step["shape"]) == ("Implemented", "", "", "$289 a night Jul 1-7", "text")
+    assert by[("confirmed", "confirmed_at")][0]["shape"] == "time"
+    fixed = by[("corrected", "confirmed_at")][0]
+    assert (fixed["field_label"], fixed["shape"]) == ("When it was confirmed", "time")
+    assert datetime.fromisoformat(fixed["new"]) == moment(date(2027, 2, 3), 14, 30)
+    arrived = by[("corrected", "arrived_on")][0]
+    assert (arrived["field_label"], arrived["old"], arrived["new"], arrived["shape"]) == \
+        ("The day it arrived", "2027-02-02", "2027-02-01", "day")
+    assert {(h["field_label"], h["shape"]) for h in by[("corrected", "due_on")]} == \
+        {("The due day", "day")}
+    days = by[("corrected", "deadline_days")][0]
+    assert (days["field_label"], days["old"], days["new"], days["shape"]) == \
+        ("The deadline", "2", "3", "days")
+    follows = by[("edited", "follows")][0]
+    assert (follows["field_label"], follows["old"], follows["new"]) == ("Follows", "", "R-1")
+    unit = by[("edited", "unit")][0]
+    assert (unit["field_label"], unit["old"], unit["new"]) == \
+        ("Unit", "Silver Star 204", "Silver Star 205")
+
+
+@pytest.mark.django_db
 def test_the_owner_came_back(skyrun, rate, member):
     first = logged(member, skyrun, rate)
     second = logged(member, skyrun, rate, follows=first["id"])

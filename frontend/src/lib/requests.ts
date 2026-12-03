@@ -49,6 +49,9 @@ export interface Preview { due_on: string; late: boolean; words: string; future:
 export interface HistoryEvent {
   kind: string; kind_label: string; actor: string; at: string; field: string;
   field_label: string; old: string; new: string; reason: string;
+  /** How its values are said: a time or a day in the company's time zone,
+   *  a number of business days, or words as they are. */
+  shape: "time" | "day" | "days" | "text";
 }
 
 export type Correctable = "arrived_on" | "deadline_days" | "step_at" | "confirmed_at";

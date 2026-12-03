@@ -221,6 +221,59 @@ describe("a request's page", () => {
       .toEqual({ field: "step_at", value: null, reason: "Recorded on the wrong request" }));
     expect(await screen.findByText("Corrected")).toBeInTheDocument();
   });
+
+  it("tells its history in words: times and days in the company's zone, a step as done",
+     async () => {
+    const base = { actor: "Lee Example", reason: "", old: "" };
+    vi.stubGlobal("fetch", mockApi({ [`/api/requests/${RID}`]: page({
+      corrected: true, confirmed_at: "2027-02-03T23:40:00Z", confirmed_by: "Matt Example",
+      history: [
+        { ...base, kind: "step", kind_label: "Implemented", actor: "Matt Example",
+          at: "2027-02-02T18:30:00Z", field: "step", field_label: "",
+          new: "$289 a night Jul 1-7", shape: "text" },
+        { ...base, kind: "confirmed", kind_label: "Confirmed to owner", actor: "Matt Example",
+          at: "2027-02-04T16:10:00Z", field: "confirmed_at",
+          field_label: "When it was confirmed", new: "2027-02-04T16:10:00+00:00",
+          shape: "time" },
+        { ...base, kind: "corrected", kind_label: "Time corrected", at: "2027-02-05T17:00:00Z",
+          field: "confirmed_at", field_label: "When it was confirmed",
+          old: "2027-02-04T16:10:00+00:00", new: "2027-02-03T16:40:00-07:00",
+          reason: "Told her by phone on Wednesday", shape: "time" },
+        { ...base, kind: "corrected", kind_label: "Time corrected", at: "2027-02-05T17:05:00Z",
+          field: "arrived_on", field_label: "The day it arrived", old: "2027-02-02",
+          new: "2027-02-01", reason: "It came on Monday", shape: "day" },
+        { ...base, kind: "corrected", kind_label: "Time corrected", at: "2027-02-05T17:06:00Z",
+          field: "deadline_days", field_label: "The deadline", old: "2", new: "3",
+          reason: "Agreed with the owner", shape: "days" },
+      ],
+    }) }));
+    renderRoute(<RequestDetail me={ME} />, { path: "/requests/:companyId/r/:requestId",
+                                             route: `/requests/${CO}/r/${RID}` });
+    const history = await screen.findByTestId("history");
+    const items = within(history).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent(/^Feb 2, 11:30\sAM · Matt Example\s*Implemented: \$289 a night Jul 1-7$/);
+    expect(items[1]).toHaveTextContent(/Confirmed to owner$/);
+    expect(items[2]).toHaveTextContent(/Time corrected: When it was confirmed Feb 4, 9:10\sAM → Feb 3, 4:40\sPM \(Told her by phone on Wednesday\)$/);
+    expect(items[3]).toHaveTextContent(/The day it arrived Tuesday, February 2 → Monday, February 1/);
+    expect(items[4]).toHaveTextContent(/The deadline 2 business days → 3 business days/);
+    expect(history.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(history).not.toHaveTextContent("Implemented or declined");
+  });
+
+  it("offers nothing to change on a withdrawn request", async () => {
+    vi.stubGlobal("fetch", mockApi({ [`/api/requests/${RID}`]: page({
+      withdrawn_at: "2027-02-02T16:00:00Z", withdrawn_by: "Lee Example",
+      withdrawn_reason: "A duplicate", state: "withdrawn", standing: "withdrawn",
+      may: { step: false, confirm: false, reassign: false, edit: false, withdraw: false,
+             correct: {} },
+    }) }));
+    renderRoute(<RequestDetail me={ME} />, { path: "/requests/:companyId/r/:requestId",
+                                             route: `/requests/${CO}/r/${RID}` });
+    expect(await screen.findByText(/by Lee Example: A duplicate/)).toBeInTheDocument();
+    expect(screen.queryByText("Manage")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Correct it" })).toBeNull();
+  });
 });
 
 describe("Requests settings", () => {
