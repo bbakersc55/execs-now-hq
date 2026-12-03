@@ -2599,3 +2599,25 @@ class OwnerEmailFactory(TenantScopedFactory):
     subject = "Your agreement"
     sender = "testing"
     state = "captured"
+
+
+# ------------------------------------------------------------ P18 Requests
+
+class RequestCalendarFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.BusinessCalendar"
+
+    tenant = factory.SubFactory(TenantFactory)
+    company = factory.SubFactory(ClientCompanyFactory, tenant=factory.SelfAttribute("..tenant"))
+    time_zone = "America/Denver"
+    weekdays = factory.LazyFunction(lambda: [0, 1, 2, 3, 4])
+
+
+class RequestClosedDayFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.ClosedDay"
+
+    tenant = factory.SubFactory(TenantFactory)
+    company = factory.SubFactory(ClientCompanyFactory, tenant=factory.SelfAttribute("..tenant"))
+    day = factory.LazyFunction(lambda: datetime.date(2027, 1, 1))
+    name = "New Year's Day"

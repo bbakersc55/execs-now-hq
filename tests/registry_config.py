@@ -530,3 +530,9 @@ from apps.agreements.models import CoOwner  # noqa: E402
 
 # Owners 2 to 4 (owner, 2026-11-24): shown on the agreement's own screen.
 register(CoOwner, factories.CoOwnerFactory, api_exposed=True)
+
+from apps.request_queue.models import BusinessCalendar, ClosedDay  # noqa: E402
+
+# P18 Requests (docs/p18_requests.md): a company's calendar and closed days.
+register(BusinessCalendar, factories.RequestCalendarFactory, api_exposed=True)
+register(ClosedDay, factories.RequestClosedDayFactory, api_exposed=True)

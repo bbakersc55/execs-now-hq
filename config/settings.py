@@ -86,6 +86,8 @@ INSTALLED_APPS = [
     "apps.agreements",
     # P16: script controls on the card pages (docs/p16_card_page_scripts.md).
     "apps.cardpages",
+    # P18: Requests, SkyRun's owner rate requests (docs/p18_requests.md).
+    "apps.request_queue",
 ]
 
 MIDDLEWARE = [

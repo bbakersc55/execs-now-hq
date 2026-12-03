@@ -1,10 +1,12 @@
 # P18 — Requests (spec, 2026-12-01)
 
-**Status: spec only. Nothing is built.** Written on 2026-12-01 from Bryan's
-answers to the 26 questions. Bryan settled its open points the same day (see
-the last section). He gives the final OK on the whole spec when it's time to
-build, after the December 15 card work is released. Nothing is built before
-then.
+**Status: being built on the branch `p18-requests` (from 2026-12-02).**
+Written on 2026-12-01 from Bryan's answers to the 26 questions. Bryan settled
+its open points the same day (see the last section). On 2026-12-02 he approved
+building it now, on its own branch, while the card work waits on the payments
+rep. Merging it into `dev` and releasing it wait for him. His one change that
+day, SkyRun's closed days, is written into The clock, The first type, Tests
+and Before switching it on.
 
 A queue of requests with a response-time clock that feeds the scorecard. The
 first use is SkyRun Park City's **owner rate requests**: a homeowner asks for a
@@ -82,8 +84,9 @@ is a new request with its own clock, linked to the first. The first one shows
 
 **The calendar, per company:** a time zone, the working weekdays and a list of
 closed days, each with a name. No business hours, half days or repeating
-holiday rules. For SkyRun: America/Denver, Monday to Friday, closed on
-December 25, 2026 and January 1, 2027. Bryan adds the rest of 2027 in settings.
+holiday rules. For SkyRun: America/Denver, Monday to Friday, closed on the
+eleven days listed under The first type (December 24, 2026 to December 31,
+2027). Bryan adds 2028 in settings.
 
 **Due day.** With a deadline of N business days, a request is due at the end
 of the Nth business day after the day it arrived. A deadline of 0 means the
@@ -96,8 +99,8 @@ on time means confirmed before then. With SkyRun's 2 days:
 | Monday | Wednesday |
 | Thursday | Monday |
 | Friday or Saturday | Tuesday |
-| Thursday, December 24, 2026 | Tuesday, December 29 (Christmas is closed) |
-| Wednesday, December 30, 2026 | Monday, January 4, 2027 (New Year's Day is closed) |
+| Thursday, December 24, 2026 | Tuesday, December 29 (Christmas Eve and Christmas Day are closed) |
+| Wednesday, December 30, 2026 | Tuesday, January 5, 2027 (New Year's Eve and New Year's Day are closed) |
 
 - **Fixed when logged.** The deadline is worked out when the request is
   logged, and stored. Editing the calendar later doesn't move existing
@@ -332,8 +335,15 @@ sees the tile (a practice assistant, say) sees the number and counts only.
     guest-facing price, including channel fees".
 - **How it arrived:** Email, Call, Text, Other.
 - **Steps:** Implemented / Declined, then Confirmed to owner.
-- **Calendar:** America/Denver; Monday to Friday; closed December 25, 2026 and
-  January 1, 2027.
+- **Calendar:** America/Denver; Monday to Friday. Closed on these days, each
+  a plain date with its name (Bryan, 2026-12-02); Bryan adds 2028 in settings:
+  - 2026: Thursday, December 24 (Christmas Eve); Friday, December 25
+    (Christmas Day); Thursday, December 31 (New Year's Eve).
+  - 2027: Friday, January 1 (New Year's Day); Monday, May 31 (Memorial Day);
+    Monday, July 5 (Independence Day, observed); Monday, September 6 (Labor
+    Day); Thursday, November 25 (Thanksgiving); Friday, November 26 (Black
+    Friday); Friday, December 24 (Christmas Eve; Christmas Day observed);
+    Friday, December 31 (New Year's Eve; New Year's Day observed).
 
 ## The command
 
@@ -399,7 +409,7 @@ suite is green. Production follows the runbook's "Releasing a migration".
 ## Tests
 
 - **The clock**, with no database:
-  - weekends; both closed days; arrival on a closed day; a deadline of 0;
+  - weekends; every closed day; arrival on a closed day; a deadline of 0;
   - every row of the table above;
   - midnight across the daylight-saving changes (November 1, 2026 and
     March 14, 2027);
@@ -426,8 +436,8 @@ suite is green. Production follows the runbook's "Releasing a migration".
 - **Notices:**
   - each goes once, to the right people;
   - 8:00 Denver on the due day;
-  - the first business day after it (due Thursday December 24 → passed Monday
-    December 28);
+  - the first business day after it (due Wednesday December 23 → passed
+    Monday December 28, over Christmas Eve and Christmas Day);
   - at once when already late;
   - nothing for a confirmed or withdrawn request;
   - the email goes through the outbox.
@@ -472,7 +482,8 @@ estimate.
 - SkyRun's scorecard has a page named "Reservations".
 - The release itself waits until the freeze is lifted: it needs `main` and a
   production redeploy.
-- Bryan adds the rest of 2027's closed days in settings.
+- Bryan adds 2028's closed days in settings (2026 and 2027 come with the
+  command).
 
 ## Decisions on the open points (Bryan, 2026-12-01)
 
