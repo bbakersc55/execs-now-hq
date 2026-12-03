@@ -123,8 +123,12 @@ def _show(field, value, names) -> str:
 
 def _history(req, names) -> list:
     events = []
-    for e in RequestEvent.all_objects.filter(request=req).select_related("actor") \
-            .order_by("at", "created_at"):
+    rows = RequestEvent.all_objects.filter(request=req).select_related("actor") \
+        .order_by("at", "created_at")
+    # A due day worked out again is written in the same instant as the
+    # correction that moved it, so it is put after that correction even
+    # where the two times can't be told apart (a clock pinned in a test).
+    for e in sorted(rows, key=lambda e: (e.at, e.created_at, e.field == "due_on")):
         events.append({
             "kind": e.kind, "kind_label": RequestEvent.Kind(e.kind).label,
             "actor": _name(e.actor), "at": _iso(e.at), "field": e.field,

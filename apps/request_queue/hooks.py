@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 def changed(request_id, *, weeks=(), told=None) -> None:
     from .models import LoggedRequest
 
-    req = LoggedRequest.all_objects.select_related("company", "type").filter(
+    req = LoggedRequest.all_objects.select_related("company", "type", "tenant").filter(
         pk=request_id).first()
     if req is None:
         return
@@ -24,7 +24,12 @@ def changed(request_id, *, weeks=(), told=None) -> None:
 
 
 def _notices(req, *, weeks, told):
-    """Step 3."""
+    from . import notices
+
+    if told == "logged":
+        notices.logged(req)
+    elif told and told.startswith("reassigned:"):
+        notices.reassigned(req, told.split(":", 1)[1])
 
 
 def _scorecard(req, *, weeks, told):

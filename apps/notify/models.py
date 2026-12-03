@@ -36,6 +36,9 @@ class Kind(models.TextChoices):
     #: Owner agreements: signed by an owner, to countersign, countersigned,
     #: owner emails paused.
     AGREEMENT = "agreement", "Owner agreements"
+    #: P18 Requests: one logged for you or reassigned to you, due today,
+    #: past due.
+    REQUESTS = "requests", "Requests"
 
 
 class Notice(TenantScopedModel):

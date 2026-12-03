@@ -1414,6 +1414,8 @@ class OutboxMessage(TenantScopedModel):
         Producer.SIGNATURE_REMINDER, Producer.SIGNED_COPY,
         # Intake forms: internal, fixed wording, no answers.
         Producer.INTAKE_NOTICE,
+        # Requests: internal, fixed wording, never the owner's words.
+        Producer.REQUEST_NOTICE,
         # Owner agreements: fixed wording, sent when the owner or staff act.
         Producer.OWNER_AGREEMENT, Producer.OWNER_AGREEMENT_NOTICE,
         # A one-time code to see a tax number, to the person's own sign-in
