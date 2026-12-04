@@ -158,15 +158,18 @@ def without_money(request, queryset, *, thread="thread"):
 #: mail shows only to someone with the matching tick for that company on
 #: People and permissions, the practice owner always. A code to see a tax
 #: number shows only to the person it went to, and the practice owner.
+#: Requests' notices (P18) name a homeowner and a unit: they show only to
+#: someone who sees that company's requests (apps/request_queue/access.py).
 AGREEMENT_MAIL = ("owner_agreement", "owner_agreement_notice")
 INTAKE_MAIL = ("intake_notice",)
 CODE_MAIL = ("tax_number_code",)
-OWNER_MAIL = AGREEMENT_MAIL + INTAKE_MAIL + CODE_MAIL
+REQUEST_MAIL = ("request_notice",)
+OWNER_MAIL = AGREEMENT_MAIL + INTAKE_MAIL + CODE_MAIL + REQUEST_MAIL
 
 
 def _owner_mail_allowed(request) -> Q:
-    """The owner agreement, intake and code mail a requester other than the
-    practice owner may see, as a condition on Outbox rows: only what their
+    """The owner agreement, intake, code and requests mail a requester other
+    than the practice owner may see, as a condition on Outbox rows: only what their
     ticks allow, and nothing that can't be traced to a company they are ticked
     for (shut, not open, when in doubt)."""
     from apps.agreements import access
@@ -196,6 +199,13 @@ def _owner_mail_allowed(request) -> Q:
         allowed |= Q(producer__in=INTAKE_MAIL, source_type="intake_submission",
                      source_id__in=Submission.all_objects.filter(
                          company_id__in=intake).values("pk"))
+    if membership is not None:
+        from apps.request_queue.access import companies_for
+        from apps.request_queue.models import LoggedRequest
+
+        allowed |= Q(producer__in=REQUEST_MAIL, source_type="logged_request",
+                     source_id__in=LoggedRequest.all_objects.filter(
+                         company_id__in=companies_for(membership).values("pk")).values("pk"))
     email = (getattr(user, "email", "") or "").strip()
     if email:
         allowed |= Q(producer__in=CODE_MAIL, to_address__iexact=email)

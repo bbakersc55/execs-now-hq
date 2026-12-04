@@ -32,6 +32,7 @@ from apps.scorecard import periods as P
 from apps.scorecard.models import (ApiConnection, KpiApiFeed, KpiMcpFeed, KpiReading,
                                    KpiWebhookFeed, McpConnection, WebhookDelivery)
 from apps.tenancy.context import tenant_context
+from apps.tenancy.demo.clock import at
 
 from .factories import MembershipFactory, TenantFactory
 from .test_scorecard import post, sc  # noqa: F401  (the fixture)
@@ -233,9 +234,13 @@ def test_the_sender_is_the_address_the_proxy_saw(hook, monkeypatch, settings):
 
     settings.TRUSTED_PROXY_HOPS = 1
     monkeypatch.setattr(views_rails, "MISS_RATE", RateLimit(2, 60, "kpi_webhook_miss"))
-    codes = [Client().post(f"/webhooks/kpi/kh_x{i}/", {"value": "1"},
-                           HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.20").status_code
-             for i in range(4)]
+    # The clock stands still (2026-12-04): the limit counts in whole-minute
+    # windows, and under the gate's load the four requests once crossed a
+    # minute, so the count started over.
+    with at(timezone.now()):
+        codes = [Client().post(f"/webhooks/kpi/kh_x{i}/", {"value": "1"},
+                               HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.20").status_code
+                 for i in range(4)]
     assert codes == [404, 404, 429, 429]
 
 

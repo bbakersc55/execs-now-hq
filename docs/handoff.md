@@ -1,9 +1,10 @@
 # Execs NOW HQ — handoff to the next chat
 
 Written 2026-10-03, replacing the 2026-09-22 version; **last updated
-2026-12-02**, after the first real automatic charge was rejected at
-settlement. **The next session starts at "2026-12-02: the December 1 charge
-rejected at settlement, start here" just below**; then "2026-11-30, night:
+2026-12-04**, after P18 Requests was merged into `dev`. **The next session
+starts at "2026-12-04: P18 Requests merged into `dev`, start here" just
+below**; then "2026-12-02: the December 1 charge rejected at settlement";
+then "2026-11-30, night:
 the first real automatic charge tomorrow"; then "2026-11-28: Release 55, the
 security updates live"; then "2026-11-27, night: security updates on a
 branch"; then "2026-11-27, evening: Release 54, P16 live"; then "2026-11-27: P16 merged into `dev`"; then
@@ -47,7 +48,152 @@ start of the next chat with: "Read this handoff, then pick up where it
 leaves off." The specs in `docs/` are the source of truth; this covers what
 they don't, and what changed since 9/30.
 
-## 2026-12-02: the December 1 charge rejected at settlement, start here
+## 2026-12-04: P18 Requests merged into `dev`, start here
+
+No release since Release 55: production still runs `158875c`. **The freeze
+from December 2 still holds** (Bryan, December 4): no push to `main` and no
+production changes until he says. This record is on `dev` only. The
+payments investigation in the December 2 section below is unchanged.
+
+**What P18 is.** Requests (`docs/p18_requests.md`) is a queue for requests
+that must be done and confirmed within a number of business days, with a
+clock on SkyRun's own calendar and two scorecard KPIs fed from it. Its first
+and only use is SkyRun Park City's owner rate requests: an owner asks for a
+rate change, and SkyRun must implement it and confirm it to the owner within
+2 business days. It is Bryan's practice's alone, switched on by a command for
+one company; there is no switch in the app.
+
+**Merged into `dev`** on December 4 by a `--no-ff` merge of `p18-requests`
+(b751df7, seven commits from 6d29bb1 to b751df7), like P16's. The build
+record, with screenshots of the laptop walk (28 of 28 steps), is
+`~/enhq-walks/p18/report.md` on the laptop, outside the repo.
+- **The migrations were folded at the merge.** The branch's request_queue
+  0001 and 0002 became one `request_queue 0001_initial`. Two empty scratch
+  databases, one migrated from b751df7 and one from the merged tree, gave
+  byte-identical `pg_dump --schema-only` output (both dumps with the same
+  fixed `--restrict-key`, since pg_dump otherwise writes a random key into
+  each). The other four needed no renumbering: `dev` had not moved.
+- **The release's migrations**, each only adding, no data step:
+  `request_queue 0001_initial` (five new tables), `crm 0065` (adds
+  `company.requests_enabled`, false; the outbox choice is no SQL),
+  `agreements 0005` (adds `requests_manage`, false), `notify 0009` (a choice,
+  no SQL), `scorecard 0020` (adds `kpi_reading.counts`, empty). Applied on
+  `execsnowhq_local` after the merge's green gate.
+- **Three small changes follow in the next commit** (Bryan, December 4):
+  "Logged for you" isn't sent to the person who logged the request, and
+  "Reassigned to you" isn't sent to someone who reassigns a request to
+  themself ("Due today" and "Passed" still reach them); a lower-is-better
+  target of exactly 0 reads "keep at 0", not "keep under 0", everywhere the
+  words appear (the grid's "≤ 0" and the bonus words "to 0 or under" stay);
+  and the client-invoicing test that would have failed every gate from 5:00
+  PM MT on December 11 has its clock pinned.
+- **Flaky tests under the gate's load** (Bryan, December 4; test only, no
+  app code). The merge's gate refused twice, the second time with a video
+  call running (load 12.7 on 8 cores), each time on tests that passed 3 of 3
+  alone:
+  - `Strategy.test.tsx`, "says there is nothing to reload rather than
+    confirming zero changes": the button wasn't found within the default
+    second. Its one `findByRole` now waits up to 5 seconds.
+  - `test_rails.py::test_the_sender_is_the_address_the_proxy_saw`: the limit
+    counts in whole-minute windows, and the four requests crossed a minute
+    (got 404, 404, 404, 429). Its clock now stands still for the four.
+  - `test_subscriptions.py::test_the_platform_owner_sets_the_amount_and_never_sees_the_card`:
+    the stub's vault id "1000" was found inside a timestamp's microseconds.
+    The test now gives the card a vault id no number or id can contain, and
+    the check stays strict (the value appears nowhere in the answer).
+  - `Shell.test.tsx`, "groups the navigation and gives every item an icon",
+    ran past its 15-second timeout. Not changed; if it recurs, it is load.
+
+**What is left, in order, each on Bryan's word:**
+1. **The release**, by `docs/phase7_cutover_runbook.md`, "Releasing a
+   migration", R1 to R7, with the five migrations above. No R5b: the 8:00
+   checks ride the every-minute `work.tick`, so there is no new scheduled
+   job. **R6b is needed** (approve the card pages, as every release): the
+   frontend bundle changes. The release also carries react-router 7.18.5,
+   which must be live by January 1, 2027 (`docs/security_updates.md`).
+   Keep clear of the billing jobs: 5:00, 6:00, 7:00 and 9:00 AM MT, so
+   release between about 10:00 AM and 4:00 PM MT.
+2. **The SkyRun command**, in a terminal, after the release. First the read,
+   which changes nothing:
+
+       railway ssh -p 8f0dc06d-0265-4af7-8cab-2ec26c6eccca -e production -s execs-now-hq -- python manage.py request_queue <SKYRUN_COMPANY_ID>
+
+   then:
+
+       railway ssh -p 8f0dc06d-0265-4af7-8cab-2ec26c6eccca -e production -s execs-now-hq -- python manage.py request_queue <SKYRUN_COMPANY_ID> on --type owner_rate_change --assignee <MATT_EMAIL> --page Reservations
+
+   - The first run makes: the calendar (America/Denver, Monday to Friday,
+     11 closed days through December 31, 2027); the type "Owner rate
+     change" (2 business days, assigned to Matt, three fields); two weekly
+     KPIs on Reservations owned by Matt ("Owner rate requests confirmed on
+     time", percent, target 100%; "Owner rate requests past due", count,
+     lower is better, target 0). It switches Requests on and writes one
+     audit entry.
+   - It refuses, changing nothing, if: Matt isn't an active SkyRun user above
+     Viewer; there is no page named Reservations (it lists the pages); the
+     company isn't a client company.
+   - A second run is safe: it finds what exists, changes nothing, and adds
+     one audit entry.
+   - Nobody is told when it is switched on: no notice and no email. The 8:00
+     missing-reading reminder skips these two KPIs.
+3. **In the app, afterwards:**
+   - People and permissions (SkyRun): tick "Requests: manage" for SkyRun's
+     managers. The client owner (Michael) has it anyway; everyone else
+     starts unticked.
+   - Requests → Settings: check the type's 2 days and Matt as assignee.
+     Add 2028's closed days some time in 2027.
+   - Scorecard → Reservations: look over the two KPIs; renaming them,
+     changing their targets or moving them is fine.
+   - Tell Matt and Michael that Requests is on: the app tells nobody.
+- **Requests stays off on the Railway demo** (Bryan, December 2 and 4). A
+  push to `dev` brings the code and migrations there, and no demo company is
+  switched on.
+
+**Still to drop when Bryan says the branch is done:** the databases
+`execsnowhq_p18` and `execsnowhq_p18_walk` (both with the branch's old
+request_queue 0001 and 0002 recorded; same schema as the folded one), the
+gate's `test_execsnowhq_p18` and `test_execsnowhq_p18_gw5`, and the worktree
+`~/projects/execs-now-hq-p18`. The branch `p18-requests` stays at b751df7 on
+GitHub. The two fold scratch databases were dropped on December 4.
+
+**Date-bound tests still waiting** (follow-up 8): about ten tests fail on a
+gate started between 5:00 PM and midnight MT unless it runs with `TZ=UTC`;
+eleven more fail on a month's last evening (next: December 31) even with
+`TZ=UTC`; demo_seed's test fails on the 1st and 2nd UTC (next: January 1–2);
+`test_gateway_test_mode.py::test_a_payment_in_test_mode_is_a_test_and_never_in_the_books`
+fails from January 1, 2028 (read, not run). Never let a gate straddle 5:00
+PM MT (midnight UTC).
+
+### Build list (Bryan, December 3 and 4): recorded, none started
+
+1. Scorecard: "Unanswered reviews, last 12 months" as a priority metric
+   beside the all-time one.
+2. Scorecard: priority metrics labeled "KPIs" listed first, a dividing line,
+   then "Standard" below. All 62 of SkyRun's are on medium today.
+3. Scorecard: split Track reviews into Airbnb, Vrbo and Rest of OTAs. First
+   check whether Track's review records name the channel.
+4. Intake form: previous property manager and that manager's contact
+   details. Kept in ENHQ only, never sent to Track.
+5. Intake form: all owner block dates, not only upcoming ones. First report
+   what limits it today.
+6. Onboarding tracker in ENHQ, one per home: two fixed steps (contract
+   signed, form pushed to Track), then a list Jackie can customize (home
+   staged, pictures taken, Matterport done, directions to home, listing on
+   OTAs, rental permit obtained), and an email to the team including Michael
+   when it is complete. Details are with Bryan and not confirmed yet.
+7. A tile with a target but no reading says "No target" (the scorecard's
+   `StatusPill`, since M5; P18 changed it only for its own "Nothing due"
+   weeks).
+8. A practice user who opens an address they can't reach sees a blank page
+   (there is no "not found" page for practice users; agreements' addresses
+   behave the same way).
+9. AI apps: `company_overview`'s target is always empty. It reads
+   `target_text` from the scorecard board, which doesn't send one
+   (`apps/aiconnect/tools.py:182`).
+10. Google reviews: confirm what Disconnect and reconnect do to stored
+    reviews, and whether a reply to an older review is picked up.
+
+## 2026-12-02: the December 1 charge rejected at settlement
 
 No release since Release 55: production still runs `158875c` (read on
 December 2). This record is on `dev` only. **Still no push to `main` and no

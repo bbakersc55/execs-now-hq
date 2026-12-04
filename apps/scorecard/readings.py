@@ -174,8 +174,32 @@ def form(reader, scorecard, day: date, today: date) -> dict:
                      "month": P.long_label(s.replace(day=1), P.MONTHLY)}
                     for s in reach(today, P.WEEKLY, week_start)],
         "kpis": kpis,
+        # P18: what this person would enter that Requests fill instead.
+        "filled": _filled(reader, scorecard, day),
         "progress": progress(reader, scorecard, starts_for_week=weekly),
     }
+
+
+def _filled(reader, scorecard, day: date) -> list:
+    """The KPIs this person would enter that Requests fill: on the form as a
+    line saying so, with the period's number, never as a field."""
+    from .board import visible_pages
+    from .practice import requests_measure
+
+    out = []
+    for page, kpis in visible_pages(reader, scorecard):
+        for kpi in kpis:
+            if not requests_measure(kpi) or not reader.would_enter(kpi):
+                continue
+            start = P.start_of(day, kpi.cadence, scorecard.week_start)
+            reading = KpiReading.objects.filter(kpi=kpi, period_start=start,
+                                                membership__isnull=True).first()
+            out.append({"id": str(kpi.pk), "name": kpi.name, "page_name": page.name,
+                        "kind": kpi.kind, "period_label": P.long_label(start, kpi.cadence),
+                        "value": num(reading.value) if reading else None,
+                        "counts": reading.counts if reading else None,
+                        "text": "Filled from Requests"})
+    return out
 
 
 def default_day(reader, scorecard, today: date) -> date:
@@ -193,13 +217,15 @@ def default_day(reader, scorecard, today: date) -> date:
 def progress(reader, scorecard, *, starts_for_week):
     """"This week, across the company": which KPIs are in, and whose they
     are. Only KPIs the reader sees, and never a colleague's value. A
-    computed KPI has no reading to wait for, so it isn't listed."""
+    computed KPI, or one Requests fill (P18), has no reading to wait for, so
+    it isn't listed."""
     from .board import visible_pages
+    from .practice import requests_measure
 
     out = []
     for _, kpis in visible_pages(reader, scorecard):
         for kpi in kpis:
-            if kpi.is_computed:
+            if kpi.is_computed or requests_measure(kpi):
                 continue
             start = P.start_of(starts_for_week, kpi.cadence, scorecard.week_start)
             has = KpiReading.objects.filter(kpi=kpi, period_start=start)
@@ -222,6 +248,8 @@ def save(reader, scorecard, rows, today: date, source=None) -> dict:
     a blank value leaves a reading as it is. All or nothing: the errors say
     which field, and nothing is saved while any is wrong. `source` is By hand
     unless said (P7: an AI app's readings are "Entered by AI")."""
+    from .practice import requests_measure
+
     source = source or KpiReading.Source.HAND
     week_start = scorecard.week_start
     kpis = {str(k.pk): k for k in Kpi.objects.filter(scorecard=scorecard,
@@ -233,6 +261,11 @@ def save(reader, scorecard, rows, today: date, source=None) -> dict:
         kpi = kpis.get(str(row.get("kpi")))
         if kpi is None or not reader.sees_kpi(kpi):
             errors[key] = "That KPI isn't on a scorecard you can see."
+            continue
+        if requests_measure(kpi):
+            # P18: feed only, whoever sends it: a person, an AI app, a tool or a
+            # meeting's approval all come through here.
+            errors[key] = "Filled from Requests: nobody types a reading for it."
             continue
         if not reader.may_enter(kpi):
             errors[key] = "You can't enter readings for this KPI."
@@ -458,6 +491,7 @@ def remind(tenant, today: date) -> int:
     once. Only the period that closed most recently is looked at, so a new
     KPI does not send its whole past."""
     from .models import Scorecard
+    from .practice import requests_measure
 
     made = 0
     for scorecard in Scorecard.all_objects.filter(tenant=tenant,
@@ -468,6 +502,8 @@ def remind(tenant, today: date) -> int:
             start = P.previous_start(P.start_of(today, kpi.cadence, scorecard.week_start),
                                      kpi.cadence, scorecard.week_start)
             if kpi.created_at.date() > P.end_of(start, kpi.cadence):
+                continue
+            if requests_measure(kpi):          # P18: Requests fill it; nobody is reminded
                 continue
             if not _missing(kpi, start):
                 continue

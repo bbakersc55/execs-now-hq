@@ -186,6 +186,22 @@ export function ScorecardEntry({ me }: { me: Me }) {
                 </div>
               </section>
             )}
+            {(f.filled ?? []).length > 0 && (
+              // P18: the KPIs Requests fill: a line each, never a field.
+              <section className="sc-tile sc-entry-section" aria-label="Filled from Requests">
+                <div className="sc-entry-title">Filled from Requests</div>
+                {(f.filled ?? []).map((k) => (
+                  <div key={k.id} className="sc-entry-line">
+                    <span className="sc-entry-name">{k.name}</span>
+                    <span className="sc-muted">{k.text}: nobody types a reading for it</span>
+                    <div className="sc-muted">{k.period_label.charAt(0).toUpperCase()
+                      + k.period_label.slice(1)}: {k.value === null ? "nothing due"
+                      : fmt({ kind: k.kind, duration_unit: "" }, k.value)}
+                      {k.counts ? ` · ${k.counts.n} of ${k.counts.of}` : ""}</div>
+                  </div>
+                ))}
+              </section>
+            )}
             {f.kpis.length > 0 && (
               <div className="sc-entry-actions">
                 <button type="submit" className="sc-save" disabled={save.isPending}>

@@ -429,8 +429,8 @@ function Grid({ tiles, b }: { tiles: Tile[]; b: Board }) {
                   {t.history.map((p, i) => (
                     <td key={p.period_start} className="sc-cell-td">
                       <button type="button"
-                        className={`sc-cell sc-cell-${p.status ?? (p.value === null ? "missing" : "none")}${i === t.history.length - 1 ? " sc-cell-now" : ""}`}
-                        aria-label={`${t.name}, ${p.label}: ${p.value === null ? "no reading" : fmt(t, p.value)}${p.so_far ? " so far" : ""}${p.status ? `, ${STATUS_LABEL[p.status]}` : ""}`}
+                        className={`sc-cell sc-cell-${p.status ?? (p.value === null && !p.nothing_due ? "missing" : "none")}${i === t.history.length - 1 ? " sc-cell-now" : ""}`}
+                        aria-label={`${t.name}, ${p.label}: ${p.value === null ? (p.nothing_due ? "nothing due" : "no reading") : fmt(t, p.value)}${p.so_far ? " so far" : ""}${p.status ? `, ${STATUS_LABEL[p.status]}` : ""}`}
                         onClick={() => setCell({ t, p })}>
                         {p.value === null ? "—" : fmt(t, p.value, { bare: true, compact: true })}
                         {p.so_far && <span className="sc-so-far" aria-hidden="true">so far</span>}
@@ -441,8 +441,8 @@ function Grid({ tiles, b }: { tiles: Tile[]; b: Board }) {
                     const w = windowValue(t);
                     return (
                       <td className="sc-cell-td">
-                        <span className={`sc-cell sc-cell-${w?.status ?? (w?.value == null ? "missing" : "none")} sc-cell-window`}
-                          aria-label={`${t.name}, ${b.window.label}: ${w?.value == null ? "no reading" : fmt(t, w.value)}${w?.status ? `, ${STATUS_LABEL[w.status]}` : ""}`}>
+                        <span className={`sc-cell sc-cell-${w?.status ?? (w?.value == null && !w?.nothing_due ? "missing" : "none")} sc-cell-window`}
+                          aria-label={`${t.name}, ${b.window.label}: ${w?.value == null ? (w?.nothing_due ? "nothing due" : "no reading") : fmt(t, w.value)}${w?.status ? `, ${STATUS_LABEL[w.status]}` : ""}`}>
                           {w?.value == null ? "—" : fmt(t, w.value, { bare: true, compact: true })}
                         </span>
                       </td>

@@ -2599,3 +2599,70 @@ class OwnerEmailFactory(TenantScopedFactory):
     subject = "Your agreement"
     sender = "testing"
     state = "captured"
+
+
+# ------------------------------------------------------------ P18 Requests
+
+class RequestCalendarFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.BusinessCalendar"
+
+    tenant = factory.SubFactory(TenantFactory)
+    company = factory.SubFactory(ClientCompanyFactory, tenant=factory.SelfAttribute("..tenant"))
+    time_zone = "America/Denver"
+    weekdays = factory.LazyFunction(lambda: [0, 1, 2, 3, 4])
+
+
+class RequestClosedDayFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.ClosedDay"
+
+    tenant = factory.SubFactory(TenantFactory)
+    company = factory.SubFactory(ClientCompanyFactory, tenant=factory.SelfAttribute("..tenant"))
+    day = factory.LazyFunction(lambda: datetime.date(2027, 1, 1))
+    name = "New Year's Day"
+
+
+class RequestTypeFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.RequestType"
+
+    tenant = factory.SubFactory(TenantFactory)
+    company = factory.SubFactory(ClientCompanyFactory, tenant=factory.SelfAttribute("..tenant"))
+    key = "owner_rate_change"
+    name = "Owner rate change"
+    deadline_days = 2
+    words_label = "The request, in the owner's words"
+    fields = factory.LazyFunction(lambda: [
+        {"key": "homeowner", "label": "Homeowner", "kind": "text", "required": True}])
+
+
+class LoggedRequestFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.LoggedRequest"
+
+    tenant = factory.SubFactory(TenantFactory)
+    type = factory.SubFactory(RequestTypeFactory, tenant=factory.SelfAttribute("..tenant"))
+    company = factory.SelfAttribute("type.company")
+    number = factory.Sequence(lambda n: n + 1)
+    arrived_on = factory.LazyFunction(lambda: datetime.date(2027, 2, 1))
+    arrived_by = "email"
+    words = "Please set $289 a night for July 1-7, net to me."
+    values = factory.LazyFunction(lambda: {"homeowner": "Pat Owner"})
+    logged_at = factory.LazyFunction(
+        lambda: datetime.datetime(2027, 2, 1, 17, tzinfo=datetime.timezone.utc))
+    deadline_days = 2
+    due_on = factory.LazyFunction(lambda: datetime.date(2027, 2, 3))
+    due_at = factory.LazyFunction(
+        lambda: datetime.datetime(2027, 2, 4, 7, tzinfo=datetime.timezone.utc))
+
+
+class RequestEventFactory(TenantScopedFactory):
+    class Meta:
+        model = "request_queue.RequestEvent"
+
+    tenant = factory.SubFactory(TenantFactory)
+    request = factory.SubFactory(LoggedRequestFactory, tenant=factory.SelfAttribute("..tenant"))
+    kind = "logged"
+    at = factory.LazyFunction(
+        lambda: datetime.datetime(2027, 2, 1, 17, tzinfo=datetime.timezone.utc))

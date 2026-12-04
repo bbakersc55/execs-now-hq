@@ -318,6 +318,9 @@ def me(request):
         # Owner agreements (docs/p15_owner_agreements.md): someone who may see,
         # send or countersign a company's agreements, with them switched on.
         "has_agreements": _has_agreements(membership),
+        # Requests (docs/p18_requests.md): someone who sees a company's
+        # requests, with them switched on (SkyRun Park City's alone).
+        "has_requests": _has_requests(membership),
         # Whether this build offers the development-only controls (the digest
         # "Generate now", for instance). False anywhere that is not localhost,
         # so the control cannot appear in front of a client.
@@ -347,6 +350,14 @@ def _has_agreements(membership) -> bool:
     from apps.agreements.access import has_agreements
 
     return has_agreements(membership)
+
+
+def _has_requests(membership) -> bool:
+    if membership is None:
+        return False
+    from apps.request_queue.access import has_requests
+
+    return has_requests(membership)
 
 
 def _has_scorecard(request) -> bool:

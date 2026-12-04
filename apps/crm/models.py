@@ -73,6 +73,9 @@ class Company(TenantScopedModel):
     #: Intake forms (docs/p14_intake_forms.md): SkyRun Park City's alone,
     #: switched by `manage.py intake_forms`, never in the app (owner, 2026-11-20).
     intake_forms_enabled = models.BooleanField(default=False, db_default=False)
+    #: Requests (docs/p18_requests.md): SkyRun Park City's alone, switched by
+    #: `manage.py request_queue`, never in the app (Bryan, 2026-12-01).
+    requests_enabled = models.BooleanField(default=False, db_default=False)
     fiscal_year_start = models.PositiveSmallIntegerField(default=1, db_default=1)
 
     class Meta(TenantScopedModel.Meta):
@@ -1379,6 +1382,9 @@ class OutboxMessage(TenantScopedModel):
         # P16: the card pages changed, or a browser blocked a script on one; to
         # the platform owner, through platform mail (apps/cardpages/alerts.py).
         CARD_PAGE_ALERT = "card_page_alert", "Card page alert"
+        # P18: a request logged for someone, reassigned to them, due today or
+        # past due (apps/request_queue/notices.py).
+        REQUEST_NOTICE = "request_notice", "Requests notice"
 
     #: FR-1.15b. `manual` and `precall_invite` are role-dependent and resolved
     #: at creation time, not listed here.
@@ -1408,6 +1414,8 @@ class OutboxMessage(TenantScopedModel):
         Producer.SIGNATURE_REMINDER, Producer.SIGNED_COPY,
         # Intake forms: internal, fixed wording, no answers.
         Producer.INTAKE_NOTICE,
+        # Requests: internal, fixed wording, never the owner's words.
+        Producer.REQUEST_NOTICE,
         # Owner agreements: fixed wording, sent when the owner or staff act.
         Producer.OWNER_AGREEMENT, Producer.OWNER_AGREEMENT_NOTICE,
         # A one-time code to see a tax number, to the person's own sign-in

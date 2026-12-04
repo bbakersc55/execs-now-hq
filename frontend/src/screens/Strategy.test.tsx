@@ -1160,8 +1160,11 @@ describe("managing a session", () => {
         ...PREVIEW, changed_wording: [], removed: [] },
     });
     vi.stubGlobal("confirm", (text: string) => { asked.push(text); return true; });
+    // A longer wait (2026-12-04): under the gate's load the session took more
+    // than the default second to draw, and the button was not found yet.
     await user.click(await screen.findByRole("button",
-                                             { name: "Reload questions from template" }));
+                                             { name: "Reload questions from template" },
+                                             { timeout: 5000 }));
     expect(await screen.findByText(/Nothing to reload — this draft already has/))
       .toBeInTheDocument();
     expect(asked).toEqual([]);

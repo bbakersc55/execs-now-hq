@@ -442,6 +442,25 @@ def _tied(kpi) -> list:
     return sorted(out, key=lambda x: (x.position, x.name))
 
 
+#: P18: what the feed decides for a KPI Requests fill, in the form's words.
+#: Name, page, target and band, tile, priority, reading owner, who sees it,
+#: note and strategy component stay editable.
+REQUESTS_FIXED = {"kind": "Kind", "direction": "Direction", "cadence": "Entered",
+                  "rollup": "Over a window", "per_person": "Per person",
+                  "formula": "Computed", "helper": "Helper"}
+
+
+def _requests_fixed(kpi, changed) -> None:
+    from .practice import requests_measure
+
+    if not requests_measure(kpi):
+        return
+    fixed = [k for k in REQUESTS_FIXED if k in changed]
+    if fixed:
+        words = ", ".join(REQUESTS_FIXED[k] for k in fixed)
+        raise SetupError(f"Set by Requests: {words} stays as Requests set it.", fixed[0])
+
+
 @transaction.atomic
 def update_kpi(kpi, data, actor) -> Kpi:
     fields = clean_kpi(kpi.scorecard, data, kpi)
@@ -449,6 +468,7 @@ def update_kpi(kpi, data, actor) -> Kpi:
                if getattr(kpi, k if k not in ("page", "audience_team", "reading_owner",
                                               "source_a", "source_b")
                           else k + "_id") != (v.pk if hasattr(v, "pk") else v)]
+    _requests_fixed(kpi, changed)
     users = list(Kpi.objects.filter(Q(source_a=kpi) | Q(source_b=kpi), archived_at__isnull=True))
     if users and {"per_person", "formula"} & set(changed):
         raise SetupError(f"{users[0].name} is worked out from {kpi.name}, so it stays a "

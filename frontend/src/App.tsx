@@ -5,7 +5,7 @@ import {
   Contact as ContactIcon, FileText, Inbox, LayoutGrid, Mail,
   Reply, Store, Target, Upload, Workflow, Megaphone, Send, Hourglass,
   Receipt, Landmark, Users, Gauge, X, FileSignature, Compass, CalendarRange,
-  ListChecks, Wrench, BookOpen, House } from "lucide-react";
+  ListChecks, Wrench, BookOpen, House, ClipboardCheck } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, Route, Routes, matchPath, useLocation, Navigate } from "react-router-dom";
 import { PlanScreen, PlansScreen, ThisWeekScreen } from "./screens/Plan";
@@ -101,6 +101,8 @@ import { AgreementDetail } from "./screens/AgreementDetail";
 import { AgreementNew, AgreementsScreen } from "./screens/Agreements";
 import { AgreementAuthority, AgreementSettings } from "./screens/AgreementSettings";
 import { PeoplePermissions } from "./screens/PeoplePermissions";
+import { RequestLog, RequestQueue, RequestsHome } from "./screens/Requests";
+import { RequestDetail, RequestSettings } from "./screens/RequestDetail";
 import { IntakeScreen } from "./screens/Intake";
 import { IntakeReview } from "./screens/IntakeReview";
 import { IntakeSettings } from "./screens/IntakeSettings";
@@ -194,6 +196,10 @@ export const NAV: NavItem[] = [
   { to: "/work", label: "Work", roles: TENANT , group: "The work" , icon: Target },
   { to: "/tasks", label: (w) => w.Tasks, roles: TENANT , icon: CheckSquare },
   { to: "/waiting", label: "Waiting on others", roles: TENANT , icon: Hourglass },
+  // P18 Requests (docs/p18_requests.md): SkyRun Park City's alone, for the
+  // practice owner and an associate assigned to it. Never an assistant's.
+  { to: "/requests", label: "Requests", roles: ["FF", "CF"], icon: ClipboardCheck,
+    when: (me) => !!me.has_requests },
   { to: "/digests", label: "Digests", roles: TENANT , icon: Mail },
   // Module 4. A VA sets a session up and sends the form; the call itself is the
   // fractional's, and the screen says so rather than hiding controls (§10).
@@ -237,6 +243,9 @@ export const NAV: NavItem[] = [
   { to: "/tools", label: "Shared with you", roles: CLIENT, icon: Wrench,
     when: (me) => !!me.has_tool_runs },
   { to: "/tasks", label: (w) => w.Tasks, roles: CLIENT , icon: CheckSquare },
+  // P18: the company's requests, while they're on.
+  { to: "/requests", label: "Requests", roles: CLIENT, icon: ClipboardCheck,
+    when: (me) => !!me.has_requests },
   // Module 4B — replaces FR-3.38's progress report. A place they can go,
   // not a document somebody remembered to send.
   { to: "/report", label: "Where we are", roles: CLIENT , icon: BarChart3 },
@@ -563,6 +572,15 @@ export function App() {
               element={<AgreementDetail me={me} />} />}
             {(me.role === "FF" || me.role === "FCC") && <Route path="/permissions/:companyId"
               element={<PeoplePermissions me={me} />} />}
+            {me.has_requests && <Route path="/requests" element={<RequestsHome me={me} />} />}
+            {me.has_requests && <Route path="/requests/:companyId"
+              element={<RequestQueue me={me} />} />}
+            {me.has_requests && <Route path="/requests/:companyId/new"
+              element={<RequestLog me={me} />} />}
+            {me.has_requests && <Route path="/requests/:companyId/settings"
+              element={<RequestSettings me={me} />} />}
+            {me.has_requests && <Route path="/requests/:companyId/r/:requestId"
+              element={<RequestDetail me={me} />} />}
             {me.has_intake && <Route path="/intake" element={<IntakeScreen me={me} />} />}
             {me.has_intake && <Route path="/intake/:id" element={<IntakeReview me={me} />} />}
             {me.has_intake && <Route path="/intake/settings/:companyId"

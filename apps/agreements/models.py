@@ -72,6 +72,9 @@ class StaffAccess(TenantScopedModel):
     signed_pdfs = models.BooleanField(default=False)
     #: c. Owner intake: review, edit and send to Track, and the team notices.
     intake = models.BooleanField(default=False)
+    #: d. Requests: manage (docs/p18_requests.md): reassign, edit, withdraw and
+    #: correct times on any of the company's requests, within Bryan's rule.
+    requests_manage = models.BooleanField(default=False, db_default=False)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                    on_delete=models.SET_NULL, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)

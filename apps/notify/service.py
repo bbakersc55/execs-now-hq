@@ -24,12 +24,13 @@ log = logging.getLogger(__name__)
 
 #: Which kinds each side of the app can receive.
 STAFF_KINDS = [Kind.NOTICE, Kind.CLIENT_MESSAGE, Kind.READING, Kind.MENTION, Kind.DOCUMENT,
-               Kind.BANK, Kind.SOP, Kind.PAYMENTS, Kind.INTAKE, Kind.AGREEMENT]
+               Kind.BANK, Kind.SOP, Kind.PAYMENTS, Kind.INTAKE, Kind.AGREEMENT,
+               Kind.REQUESTS]
 #: The practice owner's alone: bank connections (docs/p6_bank_feeds.md) and a
 #: card form that would not load (2026-11-13).
 OWNER_KINDS = (Kind.BANK, Kind.PAYMENTS)
 CLIENT_KINDS = [Kind.CLIENT_MESSAGE, Kind.READING, Kind.MENTION, Kind.SOP, Kind.INTAKE,
-                Kind.AGREEMENT]
+                Kind.AGREEMENT, Kind.REQUESTS]
 #: How long a push service keeps a notification for a browser that is off.
 TTL_SECONDS = 24 * 3600
 TIMEOUT_SECONDS = 5
@@ -59,6 +60,13 @@ def kinds_for(membership) -> list[str]:
 
         if not has_agreements(membership):
             kinds.remove(Kind.AGREEMENT)
+    # Requests (SkyRun only, Bryan 2026-12-01): only someone who sees a
+    # company's requests, with them switched on (apps/request_queue/access.py).
+    if Kind.REQUESTS in kinds:
+        from apps.request_queue.access import has_requests
+
+        if not has_requests(membership):
+            kinds.remove(Kind.REQUESTS)
     return [str(k) for k in kinds]
 
 

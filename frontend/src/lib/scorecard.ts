@@ -38,7 +38,14 @@ export interface Point {
   entered_by: string; entered_at: string | null; source: string;
   /** A feed's reading of the period still open, replaced at each refresh. */
   so_far?: boolean;
+  /** P18: a Requests week with nothing decided: no reading, and not missing. */
+  nothing_due?: boolean;
+  /** P18: a Requests share's counts ("3 of 4"). */
+  counts?: Counts | null;
 }
+
+/** P18: on time of decided, behind a Requests percent. */
+export interface Counts { n: number; of: number }
 
 export interface Summary {
   value: number | null; target: number | null; status: Status | null; stale: boolean;
@@ -47,7 +54,34 @@ export interface Summary {
   days_left: number; elapsed: number;
   /** The value counts an open period's provisional "so far" reading. */
   so_far?: boolean;
+  /** P18: the window's counts, every on time over every decided. */
+  counts?: Counts | null;
+  /** P18: nothing decided in the window: "Nothing due", never "No reading". */
+  nothing_due?: boolean;
 }
+
+/** P18: a KPI Requests fill (docs/p18_requests.md, "Scorecard"). */
+export interface RequestsKpi {
+  measure: "on_time" | "past_due"; type: string; type_name: string; company: string;
+  /** Sees the company's requests, so is offered the list behind the number. */
+  list: boolean;
+  /** Would enter it, were it typed: its readings' history is for them. */
+  history?: boolean;
+  /** The window the list covers. */
+  first?: string; last?: string;
+}
+
+export interface RequestsKpiRow {
+  id: string; label: string; homeowner: string; unit: string; arrived_on: string;
+  logged_at: string; logged_later: number; due_on: string; confirmed_at: string | null;
+  standing: string; assignee: string; corrected: boolean; reason?: string;
+}
+
+export type RequestsKpiList =
+  | { measure: "on_time"; n: number; of: number; counted: RequestsKpiRow[];
+      left_out: RequestsKpiRow[]; time_zone: string }
+  | { measure: "past_due"; period: string | null; label: string; rows: RequestsKpiRow[];
+      count: number; open?: boolean; time_zone: string };
 
 export interface PersonRow {
   membership: string; name: string; you: boolean; value: number | null;
@@ -75,6 +109,8 @@ export interface KpiDef {
   helper?: boolean;
   /** Where it shows on its page: Top first (2026-11-18). */
   priority?: Priority;
+  /** P18: filled by Requests: feed only, and what Requests decide is fixed. */
+  requests?: RequestsKpi | null;
 }
 
 export type Priority = "top" | "medium" | "low";
@@ -253,6 +289,9 @@ export interface EntryForm {
   /** Weeks, newest first, each with the month it starts in for grouping. */
   choices: { day: string; label: string; month?: string }[];
   kpis: EntryKpi[];
+  /** P18: what this person would enter that Requests fill instead. */
+  filled?: { id: string; name: string; page_name: string; kind: Kind; period_label: string;
+    value: number | null; counts: Counts | null; text: string }[];
   progress: { id: string; name: string; state: "in" | "waiting" | "yours"; owner: string }[];
   notices: Notice[];
 }

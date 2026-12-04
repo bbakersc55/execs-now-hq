@@ -323,6 +323,11 @@ def test_the_monthly_charge_lifts_it_too(overdue, carded, platform_practice, stu
 @pytest.mark.django_db
 def test_the_platform_owner_sets_the_amount_and_never_sees_the_card(
         carded, in_practices_area):
+    # A vault id that no timestamp, number or id in the answer can contain
+    # (2026-12-04: the stub's "1000" was found inside a timestamp's
+    # microseconds). The check below stays the strict one: nowhere in the text.
+    PracticeSubscription.all_objects.filter(tenant=carded).update(
+        nmi_vault_id="vault-id-kept-from-the-owner")
     response = in_practices_area.patch(
         f"/api/platform/practices/{carded.pk}",
         data=json.dumps({"subscription_amount_cents": 1500}), content_type="application/json")

@@ -31,7 +31,7 @@ from rest_framework.response import Response
 
 from apps.tenancy.models import AuditEvent, Role
 
-from . import feeds, google_reviews
+from . import feeds, google_reviews, practice
 from .models import GoogleReview, GoogleReviewsConnection, Kpi, KpiReviewsFeed
 from .views import Base, _reader, _refuse_setup, _today, _uuid_or_404
 
@@ -315,6 +315,8 @@ class ReviewsFeedView(Base):
         reader, kpi = _kpi(request, request.data)
         if (refusal := _refuse_setup(reader)):
             return refusal
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return refusal
         measure = str(request.data.get("measure") or "")
         try:
             star = int(request.data.get("star")) if request.data.get("star") not in (None, "") \
@@ -353,6 +355,8 @@ class ReviewsFeedView(Base):
     def delete(self, request):
         reader, kpi = _kpi(request, request.query_params)
         if (refusal := _refuse_setup(reader)):
+            return refusal
+        if (refusal := practice.requests_feed_refusal(kpi)):
             return refusal
         KpiReviewsFeed.objects.filter(kpi=kpi).update(active=False, updated_at=timezone.now())
         Kpi.objects.filter(pk=kpi.pk).update(feed=Kpi.Feed.HAND)

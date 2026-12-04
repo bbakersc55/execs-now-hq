@@ -15,6 +15,7 @@ from decimal import Decimal
 
 from . import periods as P
 from .models import Kpi, KpiMonthTarget, KpiPerson, KpiReading, Scorecard, ScorecardPage
+from .practice import REQUESTS_ON_TIME, requests_measure
 
 
 def num(value):
@@ -89,10 +90,26 @@ class Series:
         self.by_start = by_start                   # start -> (value, reading or None)
         self.scale = scale                         # a summed total's target is per person × n
         self.so_far = so_far                       # starts whose value is a feed's "so far"
+        # P18: "requests_on_time" or "requests_past_due" when Requests feed it.
+        self.requests = requests_measure(kpi)
 
     def value(self, start):
         got = self.by_start.get(start)
         return got[0] if got else None
+
+    def counts(self, start):
+        """A Requests share's counts for one period: {"n": 3, "of": 4}."""
+        got = self.by_start.get(start)
+        reading = got[1] if got else None
+        return getattr(reading, "counts", None) if reading is not None else None
+
+    def counts_over(self, starts):
+        """The counts of every period given that has a reading, added up;
+        None unless each of those readings has its counts."""
+        made = [self.counts(s) for s in starts if self.value(s) is not None]
+        if not made or not all(made):
+            return None
+        return {"n": sum(c["n"] for c in made), "of": sum(c["of"] for c in made)}
 
     def target(self, start):
         t = self.targets.of(start)
@@ -105,7 +122,13 @@ class Series:
 
     def rolled(self, starts):
         have = [s for s in starts if self.value(s) is not None]
-        value = P.combine([self.value(s) for s in have], self.kpi.rollup)
+        counted = self.counts_over(have) if self.requests == REQUESTS_ON_TIME else None
+        if counted and counted["of"]:
+            # P18: a month, quarter or year combines its weeks as every on time
+            # over every decided, never as an average of the weeks' shares.
+            value = (Decimal(counted["n"] * 100) / counted["of"]).quantize(Decimal("0.1"))
+        else:
+            value = P.combine([self.value(s) for s in have], self.kpi.rollup)
         if self.kpi.direction == "range":
             target = None
         else:
@@ -128,7 +151,11 @@ def _point(series, start, cadence, today, *, people_names=None):
         "value": num(value),
         "target": num(series.target(start)) if series.kpi.direction != "range" else None,
         "status": series.status(start),
-        "missing": value is None and P.closed(start, cadence, today),
+        "missing": value is None and P.closed(start, cadence, today)
+        and series.requests != REQUESTS_ON_TIME,
+        # P18: a week with nothing decided has no reading, and says so.
+        "nothing_due": value is None and series.requests == REQUESTS_ON_TIME,
+        "counts": getattr(reading, "counts", None) if reading else None,
         "edited": bool(reading and reading.times_changed),
         "so_far": start in series.so_far and not P.closed(start, cadence, today),
         "reading": str(reading.pk) if reading else None,
@@ -153,7 +180,11 @@ def _summary(series, kpi, win, today, week_start):
         out["status"] = _kpi_status(kpi, value, None)
     else:
         out["status"] = _kpi_status(kpi, value, target)
-    if closed_in and series.value(closed_in[-1]) is None:
+    # P18: on time's week with nothing decided is "Nothing due", never missing.
+    nothing_due = series.requests == REQUESTS_ON_TIME
+    if nothing_due:
+        out["counts"] = series.counts_over(have)
+    if closed_in and series.value(closed_in[-1]) is None and not nothing_due:
         out["missing"] = f"No reading for {P.long_label(closed_in[-1], cadence)}"
     # The full-window goal, for the Progress tile.
     every = P.starts_between(win.first, win.last, cadence, week_start)
@@ -165,7 +196,10 @@ def _summary(series, kpi, win, today, week_start):
     out["days_left"] = max(0, (win.last - today).days + 1) if today <= win.last else 0
     total_days = (win.last - win.first).days + 1
     out["elapsed"] = round(min(1.0, max(0.0, ((today - win.first).days + 1) / total_days)), 4)
-    if value is None:
+    if value is None and nothing_due:
+        # P18: nothing decided in the window: no reading and nothing carried.
+        out["nothing_due"] = True
+    elif value is None:
         # Nothing in the window: the last known value and the status it had,
         # never a false zero. While the window is only a period still open,
         # the one just closed is shown as it is ("this week's isn't in yet");
@@ -264,7 +298,27 @@ def definition(kpi, *, reader=None) -> dict:
         "computed": formula_text(kpi),
         "may_enter": reader.may_enter(kpi) if reader else False,
         "feed": feed_of(kpi, reader),
+        "requests": requests_of(kpi, reader),
     }
+
+
+def requests_of(kpi, reader):
+    """P18: what a Requests KPI counts, and whether this reader is offered
+    the list behind its number (only who sees the company's requests)."""
+    measure = requests_measure(kpi)
+    if not measure:
+        return None
+    feed = kpi.app_feed
+    company = kpi.scorecard.company
+    lists = history = False
+    if reader is not None and getattr(reader, "membership", None) is not None:
+        from apps.request_queue.access import Access
+
+        lists = Access(reader.membership, company).sees
+        history = reader.would_enter(kpi)
+    return {"measure": "on_time" if measure == REQUESTS_ON_TIME else "past_due",
+            "type": feed.param, "type_name": feed.param_label,
+            "company": str(company.pk), "list": bool(lists), "history": bool(history)}
 
 
 def feed_of(kpi, reader):
@@ -459,6 +513,10 @@ def tile(kpi, reader, targets, readings, people, win, today, week_start,
                    spark=_spark(series, kpi, win, today, week_start),
                    history=_history(series, kpi, win, today, week_start),
                    rows=[], total=True)
+        if out.get("requests"):
+            # The window the list behind the number covers.
+            out["requests"].update(first=win.first.isoformat(),
+                                   last=min(win.last, today).isoformat())
         return out
 
     tracked = [p.membership_id for p in people]
@@ -687,6 +745,8 @@ def counts(tiles) -> dict:
     in_, of = 0, 0
     for t in tiles:
         summary = t.get("summary") or {}
+        if summary.get("nothing_due"):
+            continue                       # P18: nothing decided isn't a missing reading
         of += 1
         if summary.get("value") is not None and not summary.get("stale"):
             in_ += 1

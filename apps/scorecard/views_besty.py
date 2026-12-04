@@ -24,7 +24,7 @@ from rest_framework.response import Response
 
 from apps.tenancy.models import AuditEvent, Role
 
-from . import besty, feeds
+from . import besty, feeds, practice
 from .models import BestyConnection, Kpi, KpiBestyFeed
 from .views import Base, _reader, _refuse_setup, _today, _uuid_or_404
 
@@ -178,6 +178,8 @@ class BestyFeedView(Base):
         reader, kpi = _kpi(request, request.data)
         if (refusal := _refuse_setup(reader)):
             return refusal
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return refusal
         measure = str(request.data.get("measure") or "")
         try:
             besty.check_fits(kpi, measure)
@@ -220,6 +222,8 @@ class BestyFeedView(Base):
     def delete(self, request):
         reader, kpi = _kpi(request, request.query_params)
         if (refusal := _refuse_setup(reader)):
+            return refusal
+        if (refusal := practice.requests_feed_refusal(kpi)):
             return refusal
         KpiBestyFeed.objects.filter(kpi=kpi).update(active=False, updated_at=timezone.now())
         Kpi.objects.filter(pk=kpi.pk).update(feed=Kpi.Feed.HAND)

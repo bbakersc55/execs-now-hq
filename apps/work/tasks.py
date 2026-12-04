@@ -7,6 +7,8 @@ explicit tenant_context because a background job has no request.
 
 from __future__ import annotations
 
+import logging
+
 from django.utils import timezone
 
 # Every job here is the worker's own: its Claude calls are capped per day and
@@ -15,6 +17,8 @@ from apps.tenancy.claude import unattended_job
 from apps.tenancy.context import tenant_context
 
 CLIENT_ACTIVITY_QUIET = timezone.timedelta(minutes=30)   # FR-3.40, same window
+
+log = logging.getLogger(__name__)
 
 
 @unattended_job("work.tick")
@@ -42,6 +46,7 @@ def tick(tenant_id: str, now=None) -> dict:
         late = digests.expire_due(tenant, now=now)
         sent = digests.send_due(tenant, now=now)
         notified = notify_client_activity(tenant, now=now)
+        request_notices = _request_notices(tenant, now)
         # Last, so they describe what this minute's drafting and sending left.
         from apps.work import digest_reminders
 
@@ -52,8 +57,22 @@ def tick(tenant_id: str, now=None) -> dict:
         "late": len(late),
         "sent": len(sent),
         "client_activity_notices": notified,
+        "request_notices": request_notices,
         "digest_reminders": reminders,
     }
+
+
+def _request_notices(tenant, now) -> int:
+    """P18 Requests: due today and passed, at 8:00 company time
+    (apps/request_queue/notices.py). A failure here never stops the rest of
+    the tick."""
+    from apps.request_queue import notices
+
+    try:
+        return notices.scan(tenant, now)
+    except Exception:                                   # noqa: BLE001
+        log.exception("requests: the 8:00 notices failed for practice %s", tenant.pk)
+        return 0
 
 
 TICK_STALE_AFTER = timezone.timedelta(minutes=5)

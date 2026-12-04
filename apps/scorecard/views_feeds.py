@@ -20,7 +20,7 @@ from rest_framework.response import Response
 
 from apps.tenancy.models import AuditEvent
 
-from . import feeds, setup, sheets
+from . import feeds, practice, setup, sheets
 from . import periods as P
 from .models import Kpi, KpiFeed
 from .views import Base, _reader, _refuse_setup, _today, _uuid_or_404
@@ -79,6 +79,8 @@ class FeedsView(Base):
         reader, kpi = _kpi(request, request.data)
         if (refusal := _refuse_setup(reader)):
             return refusal
+        if (refusal := practice.requests_feed_refusal(kpi)):
+            return refusal
         before = KpiFeed.all_objects.filter(kpi=kpi).first()
         try:
             config = feeds.clean(kpi, request.data, before.read_open if before else None,
@@ -119,6 +121,8 @@ class FeedsView(Base):
     def delete(self, request):
         reader, kpi = _kpi(request, request.query_params)
         if (refusal := _refuse_setup(reader)):
+            return refusal
+        if (refusal := practice.requests_feed_refusal(kpi)):
             return refusal
         feed = KpiFeed.objects.filter(kpi=kpi, active=True).first()
         if feed is None:

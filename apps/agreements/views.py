@@ -385,8 +385,9 @@ class PdfView(Base):
 
 class AccessView(Base):
     """People and permissions (owner, 2026-11-24): reachable whenever intake
-    forms or owner agreements are on for the company, by the practice owner
-    and the Client owner; it shows only the columns for what is on."""
+    forms, owner agreements or Requests are on for the company, by the
+    practice owner and the Client owner; it shows only the columns for what
+    is on."""
 
     def get(self, request, company_id):
         company, membership = access.permissions_company_or_404(request, company_id)
@@ -408,9 +409,11 @@ class AccessView(Base):
                 tax_wanted[user_id] = row.get("tax_numbers") is True
             obj, _ = StaffAccess.all_objects.get_or_create(
                 tenant_id=company.tenant_id, company=company, user_id=m.user_id)
-            values = {f: row.get(f) is True for f in access.FLAGS if columns[f]}
+            values = {f: row.get(f) is True for f in access.FLAGS if columns.get(f)}
             if is_owner:                       # the practice owner always has a and c
                 values = {f: v for f, v in values.items() if f == "signed_pdfs"}
+            if m.role == "FCC":                # P18: the Client owner always manages
+                values.pop("requests_manage", None)
             if any(getattr(obj, f) != v for f, v in values.items()):
                 before = {f: getattr(obj, f) for f in values}
                 for f, v in values.items():
@@ -443,7 +446,7 @@ def _access_payload(company) -> dict:
         row = {"user_id": str(m.user_id), "name": _name(m.user),
                "role": "Practice owner" if is_owner else
                ("Client owner" if m.role == "FCC" else "Client team member"),
-               "practice_owner": is_owner}
+               "practice_owner": is_owner, "client_owner": m.role == "FCC"}
         if columns["agreements"]:
             row["agreements"] = True if is_owner else bool(t and t.agreements)
             row["signed_pdfs"] = bool(t and t.signed_pdfs)
@@ -451,6 +454,11 @@ def _access_payload(company) -> dict:
             row["intake"] = True if is_owner else bool(t and t.intake)
         if columns.get("tax_numbers"):
             row["tax_numbers"] = str(m.user_id) in sees
+        if columns.get("requests_manage"):
+            # P18: the Client owner always has what managers have; the
+            # practice owner's own part in Requests is fixed, so no tick.
+            row["requests_manage"] = (None if is_owner else True if m.role == "FCC"
+                                      else bool(t and t.requests_manage))
         rows.append(row)
     return {"company": {"id": str(company.pk), "name": company.name},
             "columns": columns, "rows": rows}
