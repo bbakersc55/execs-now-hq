@@ -1208,6 +1208,79 @@ app's script files, their hashes and the headers were the same as Release
 54's approval. **No approval was needed.** The watcher was Release 54's,
 carried on to web and `mcp`.
 
+**Observed at Release 56 (2026-12-04 UTC, five migrations, all additive;
+`0a3a608`: P18 Requests, its follow-ups, and react-router 7.18.5):**
+
+The release carried:
+- P18 Requests (`docs/p18_requests.md`), merged into `dev` as `e6ee548`,
+  and its follow-ups `0a3a608`. Requests is switched on per company by
+  `manage.py request_queue`, which was **not** run: Requests is off for
+  every company.
+- react-router 7.18.5, the security update (`5b5c80e`), which had to be
+  live by 2027-01-01.
+- The migrations: `agreements 0005_staffaccess_requests_manage` (a false
+  column), `crm 0065_requests_enabled_and_notice` (a false column; the
+  outbox choice has no SQL), `notify 0009_notice_kind_requests` (no SQL),
+  `request_queue 0001_initial` (five new tables), `scorecard
+  0020_reading_counts` (an empty JSON column). No data step.
+- No billing or gateway code: between `158875c` and `0a3a608` only the two
+  Vaultix audit documents and two billing test files differ.
+
+*The gates.* Each commit's full gate passed on its exact tree, with
+`TZ=UTC`: `e6ee548` (tree `d97e1fc`): backend 5985, frontend 1646;
+`0a3a608` (tree `01f9f84`): backend 5988, frontend 1649; audit 0 blocking
+on both. Before the release the demo deployed `0a3a608` (`81588e0b`,
+SUCCESS 20:09:44) and applied the five itself; `execsnowhq_local` had them
+since 19:39.
+
+*The demo's card processor (asked before the release).* The demo's start
+line says "web: real calls to the card processor on": `NMI_LIVE_CALLS` is
+true there, which the demo's variable list (B3) doesn't record. Read on the
+demo at 22:09 UTC, printing no key: `demo platform account mode: sandbox |
+host: sandbox.nmi.com | real calls: True | practice accounts: ['sandbox']`.
+Every call it can make goes to NMI's sandbox.
+
+*R1–R6.*
+- R1: the owner's run-now: `execsnowhq_prod_20261204_221252.sql.gz`, 23.6 MB,
+  landed 22:12:56.
+- R2: `main` fast-forwarded `158875c..0a3a608` (`git fetch . dev:main`),
+  pushed 22:13:46; worker `21fc90e5`, web `647269f6` and `mcp` `032cf0cd`
+  created 22:13:48.
+- R3: the worker waited at 22:15:23 for exactly the five (all five shown).
+- R4: applied by me 22:15:39–48, each `OK`.
+- R5: `migrations current` 22:15:57, "worker: real calls to the card
+  processor on.", the cluster running 22:16:03; `work.tick`,
+  `resolve_card_payments`, `process_notes` and the meetings backfill
+  processed from 22:17:03, no error.
+- R5b: none (`ensure_schedules` unchanged).
+- R6: web, `mcp` and the worker SUCCESS by themselves by 22:16:12;
+  `/healthz` 200 and `mcp` `ok`. **Push to serving: about 2 min 26 s.**
+- After: on production, 0 of 45 companies with Requests on; no calendar,
+  request type or request.
+
+*R6b.* `card_pages check --no-alert` at 22:16:38: "Changed". The entry
+script `index-D7tZPawl.js` became `index-C1bCD4rN.js` on `/invoices`,
+`/pay/card-page-check` and `/settings/billing`, "exactly the files of the
+release now running"; and **Collect.js had changed on the gateway's side**
+(sha256 `0de27db2…` approved, `5354ead6…` now), which this release didn't
+do. As R6b says, I stopped and looked before approving: it is NMI's own
+update of 2026-12-03 16:50 UTC, byte-identical on `secure.nmi.com`, adding
+accessible titles to the payment frames, with no address added or removed.
+The evidence (both versions, the diff, the hashes) is in
+`docs/card_page_scripts.md`, "Changes to Collect.js, approved". The daily
+check had found it at 13:00:04 and alerted the owner (Notice, and the email
+sent 13:00:06). The owner approved both. **Two approvals were recorded, 25
+s apart**, each with the note "Release 56: P18 Requests, react-router
+7.18.5, NMI Collect.js update of Dec 3" and "by Bryan":
+- 22:28:15, run by me on the owner's message, which was the approve line
+  itself. It printed both changes.
+- 22:28:40, the owner's own run of the same line. It printed "Nothing had
+  changed." `approve` compares with the newest approval, which was the one
+  25 s before.
+
+The two record the same three scripts. `card_pages check --no-alert` at
+22:28:23 and 22:30:40: "As approved".
+
 ---
 
 ## Part A — the owner's steps, in order

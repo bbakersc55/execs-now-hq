@@ -1,9 +1,10 @@
 # Execs NOW HQ — handoff to the next chat
 
 Written 2026-10-03, replacing the 2026-09-22 version; **last updated
-2026-12-04**, after P18 Requests was merged into `dev`. **The next session
-starts at "2026-12-04: P18 Requests merged into `dev`, start here" just
-below**; then "2026-12-02: the December 1 charge rejected at settlement";
+2026-12-04**, after Release 56. **The next session starts at "2026-12-04,
+afternoon: Release 56, P18 Requests live and off everywhere, start here"
+just below**; then "2026-12-04: P18 Requests merged into `dev`"; then
+"2026-12-02: the December 1 charge rejected at settlement";
 then "2026-11-30, night:
 the first real automatic charge tomorrow"; then "2026-11-28: Release 55, the
 security updates live"; then "2026-11-27, night: security updates on a
@@ -48,11 +49,51 @@ start of the next chat with: "Read this handoff, then pick up where it
 leaves off." The specs in `docs/` are the source of truth; this covers what
 they don't, and what changed since 9/30.
 
-## 2026-12-04: P18 Requests merged into `dev`, start here
+## 2026-12-04, afternoon: Release 56, P18 Requests live and off everywhere, start here
 
-No release since Release 55: production still runs `158875c`. **The freeze
-from December 2 still holds** (Bryan, December 4): no push to `main` and no
-production changes until he says. This record is on `dev` only. The
+**Production runs `0a3a608`** since 22:16 UTC (3:16 PM MT): Release 56,
+recorded in `docs/phase7_cutover_runbook.md`, "Observed at Release 56". It
+carried P18 Requests (`e6ee548`) and its follow-ups (`0a3a608`, in the
+section below), and react-router 7.18.5, which had to be live by January 1,
+2027. All five migrations applied `OK`; push to serving about 2 min 26 s;
+the worker runs its jobs again. No billing or gateway code changed.
+
+- **Requests is off for every company**: read on production after the
+  release, 0 of 45 companies, and no calendar, type or request. The SkyRun
+  command was not run.
+- **The freeze:** Bryan lifted it for this one release only. Everything else
+  stays frozen: no test sale, no retry, no change to any billing record or
+  gateway setting; INV-0007 and INV-0008 are not touched (the December 2
+  section below).
+- **Collect.js changed on the gateway's side** (NMI's update of December 3,
+  16:50 UTC: accessible titles on the payment frames, no address added).
+  The daily check found it at 13:00 UTC on December 4 and emailed Bryan;
+  he approved it with the release at R6b. The evidence for the PCI
+  paperwork (both versions, the hashes, the diff) is listed in
+  `docs/card_page_scripts.md`, "Changes to Collect.js, approved"; the files
+  are on the laptop in `~/enhq-walks/card-page-scripts/collectjs-2026-12-03/`.
+  Two approvals were recorded 25 s apart, both "by Bryan" with the same
+  note: the first run by Claude Code on Bryan's message, the second his own.
+  They hold the same state.
+- **The demo's card processor:** its start line says "real calls to the card
+  processor on" (`NMI_LIVE_CALLS` true), which the demo's variable list
+  (runbook B3) doesn't record. Read on the demo, no key printed: the
+  platform account is on `sandbox.nmi.com`, and every practice account there
+  is sandbox. Whether to turn it off is Bryan's call; nothing was changed.
+- **GitHub's push message** says Dependabot counts 181 vulnerabilities on the
+  default branch (16 critical, 102 high). The gate's own audit found 0
+  blocking on both commits. Not looked into: GitHub's settings are Bryan's.
+
+**What is left, each on Bryan's word:** steps 2 and 3 of "What is left" in
+the section below: the SkyRun command (the read first, then `on`), then the
+in-app steps (Requests: manage for SkyRun's managers, the settings, the two
+KPIs, telling Matt and Michael). Then the scratch databases and the
+worktree, when he says the branch is done.
+
+## 2026-12-04: P18 Requests merged into `dev`
+
+This section was written before Release 56 (above), when production still
+ran `158875c` and the freeze held. The
 payments investigation in the December 2 section below is unchanged.
 
 **What P18 is.** Requests (`docs/p18_requests.md`) is a queue for requests
