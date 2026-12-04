@@ -91,8 +91,10 @@ def _target_text(kpi, target) -> str:
         return f"range {fmt(kpi, kpi.range_low)} to {fmt(kpi, kpi.range_high)}"
     if target is None:
         return ""
-    return f"keep under {fmt(kpi, target)}" if kpi.direction == "lower" \
-        else f"target {fmt(kpi, target)}"
+    if kpi.direction == "lower":
+        # Nothing can be kept under 0: "keep at 0" (Bryan, 2026-12-04).
+        return f"{'keep at' if target == 0 else 'keep under'} {fmt(kpi, target)}"
+    return f"target {fmt(kpi, target)}"
 
 
 def off_track_run(tile, today) -> int:

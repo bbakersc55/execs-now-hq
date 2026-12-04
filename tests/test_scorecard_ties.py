@@ -104,6 +104,26 @@ def test_a_goal_links_a_kpi_of_its_own_company_and_shows_its_latest_reading(sc):
     assert "kpi" not in patch(ff, f"/api/goals/{goal.pk}/", {"kpi": None}).json()
 
 
+def test_a_lower_is_better_target_of_exactly_0_reads_keep_at_0(sc):
+    """Bryan, 2026-12-04: nothing can be kept under 0. Any other target of a
+    lower-is-better KPI still reads "keep under"."""
+    ff = sc["practice"]["ff"]
+    with tenant_context(sc["tenant"].pk):
+        made = {target: setup.create_kpi(sc["card"], {
+            "name": f"Guest complaints, {target}", "kind": "count", "cadence": "weekly",
+            "rollup": "sum", "direction": "lower", "target_value": target,
+            "page": str(sc["pages"]["weekly"].pk)}, ff.user) for target in (0, 3)}
+    assert ties._target_text(made[0], 0.0) == "keep at 0"
+    assert ties._target_text(made[0], Decimal("0")) == "keep at 0"
+    assert ties._target_text(made[3], 3.0) == "keep under 3"
+    # As a goal shows it.
+    goal = a_goal(sc)
+    reading(sc, made[0], sc["week"], 1)
+    saved = patch(sc["api"].as_(ff), f"/api/goals/{goal.pk}/", {"kpi": str(made[0].pk)})
+    assert saved.status_code == 200, saved.content
+    assert saved.json()["kpi"]["target_text"] == "keep at 0"
+
+
 def test_the_portal_shows_a_goals_kpi_only_to_whoever_may_see_it(sc):
     goal = a_goal(sc, kpi=sc["kpis"]["lead"])                   # "Cash", leadership only
     for key, sees in (("owner", True), ("leader", True), ("member", False),

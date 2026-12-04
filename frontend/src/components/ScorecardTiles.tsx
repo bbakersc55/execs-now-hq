@@ -7,8 +7,8 @@ import { cap, dayLabel, loggedLater, timeLabel } from "../lib/requests";
 import { SopsForKpi } from "./SopsForKpi";
 import {
   CADENCE_LABEL, CADENCE_NOUN, KpiDef, PersonRow, Point, ROLLUP_WORDS, ReadingHistory,
-  RequestsKpiList, RequestsKpiRow, STATUS_LABEL, Status, Tile, fmt, fmtChange, ofTarget,
-  targetText,
+  RequestsKpiList, RequestsKpiRow, STATUS_LABEL, Status, Tile, fmt, fmtChange, keepWords,
+  ofTarget, targetText,
 } from "../lib/scorecard";
 
 /**
@@ -584,7 +584,7 @@ export function ScorecardTile({ t, large = false, actions, manage, task }: {
         <div className="sc-tile-name">{title}</div>
         {t.shape === "leaderboard"
           ? <span className="sc-muted">{t.each_target != null
-            ? `${t.direction === "lower" ? "keep under" : "target"} ${fmt(t, t.each_target)} each` : ""}</span>
+            ? `${t.direction === "lower" ? keepWords(t.each_target) : "target"} ${fmt(t, t.each_target)} each` : ""}</span>
           // P18: a week with nothing decided keeps its target; it has no reading.
           : s?.nothing_due ? null : <StatusPill status={s?.status ?? null} />}
       </div>

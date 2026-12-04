@@ -68,6 +68,26 @@ function teamRow(name: string, membership: string, earned: number): BonusRow {
 describe("bonus plans (M5 part 2)", () => {
   beforeEach(() => vi.unstubAllGlobals());
 
+  it("a lower-is-better component with a target of exactly 0 reads keep at 0 (Bryan, 2026-12-04)",
+    async () => {
+      const user = userEvent.setup();
+      const me = { ...DEV, components: [
+        comp({ kpi: "k4", name: "Guest complaints", direction: "lower", rollup: "last",
+          value: 0, value_text: "0", target: 0, target_text: "0" }),
+        comp({ kpi: "k5", name: "Late check-ins", direction: "lower", rollup: "last",
+          value: 2, value_text: "2", target: 3, target_text: "3" })] };
+      vi.stubGlobal("fetch", mockApi({
+        "GET /api/scorecard/bonus/": { ...MINE, me },
+        "GET /api/scorecard/": BOARD,
+      }));
+      renderRoute(<Scorecard me={aMe({ role: "ECC", client_company: "c1" })} />);
+      await user.click(await screen.findByRole("tab", { name: "My bonus" }));
+      const complaints = await screen.findByRole("region", { name: "Guest complaints component" });
+      expect(within(complaints).getByText("latest this month · keep at 0")).toBeInTheDocument();
+      const late = screen.getByRole("region", { name: "Late check-ins component" });
+      expect(within(late).getByText("latest this month · keep under 3")).toBeInTheDocument();
+    });
+
   it("My bonus: earned so far, the full amount, each component, its tier and what moves it",
     async () => {
       const user = userEvent.setup();

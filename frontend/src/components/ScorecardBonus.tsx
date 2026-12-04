@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import {
   BONUS_VIEW_LABEL, BonusComponentRow, BonusEditorChoices, BonusPayload, BonusPlanDraft,
-  BonusPlanHead, BonusRow, BonusTier, BonusUnitRow, BonusViewKey,
+  BonusPlanHead, BonusRow, BonusTier, BonusUnitRow, BonusViewKey, keepWords,
 } from "../lib/scorecard";
 import { Modal } from "./shell";
 import { Banner } from "./ui";
@@ -173,7 +173,7 @@ function ComponentCard({ c, plan, noun }: { c: BonusComponentRow; plan: BonusPla
   const lower = c.direction === "lower";
   const sub = summed && !lower
     ? `of ${c.target_text} this ${noun}${plan.closed || plan.ended ? "" : ` · ${c.expected_text} expected by today`}`
-    : `${c.rollup === "average" ? "average" : "latest"} this ${noun} · ${lower ? "keep under" : "target"} ${c.target_text}`;
+    : `${c.rollup === "average" ? "average" : "latest"} this ${noun} · ${lower ? keepWords(c.target) : "target"} ${c.target_text}`;
   return (
     <section aria-label={`${c.name} component`} className="bn-card">
       <div className="bn-card-head">

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ScorecardSetup } from "../components/ScorecardSetup";
-import { Board, EntryForm, Point, SetupState, Tile } from "../lib/scorecard";
+import { Board, EntryForm, Point, SetupState, Tile, targetText } from "../lib/scorecard";
 import { WordsProvider } from "../lib/words";
 import { aCompany, aMe } from "../test/fixtures";
 import { mockApi, renderRoute } from "../test/render";
@@ -901,5 +901,40 @@ describe("live targets, operands and helpers", () => {
       expect([body.source_a, body.source_b, body.operand_a, body.operand_b])
         .toEqual(["k1", "k1", null, { kind: "target" }]);
     });
+  });
+});
+
+describe("a lower-is-better target of exactly 0 (Bryan, 2026-12-04)", () => {
+  beforeEach(() => vi.unstubAllGlobals());
+
+  it("reads keep at 0 on a tile and on a leaderboard's each line; any other keeps under",
+    async () => {
+      const zero = { value: 0, target: 0, status: "on_track" as const, stale: false,
+        missing: null, periods: 1, periods_in: 1, full_target: 0, days_left: 4, elapsed: 0.4 };
+      vi.stubGlobal("fetch", mockApi({ "GET /api/scorecard/": { ...BOARD, kpis: [
+        tile({ id: "k4", name: "Guest complaints", kind: "count", direction: "lower",
+          shape: "status", tile: "status", fixed_target: 0, summary: zero }),
+        tile({ id: "k5", name: "Late check-ins", kind: "count", direction: "lower",
+          shape: "leaderboard", tile: "leaderboard", per_person: true, leaderboard: true,
+          each_target: 0, rows: [], total: false }),
+        tile({ id: "k6", name: "Missed calls", kind: "count", direction: "lower",
+          shape: "leaderboard", tile: "leaderboard", per_person: true, leaderboard: true,
+          each_target: 3, rows: [], total: false }),
+      ] } }));
+      renderRoute(<Scorecard me={aMe({ role: "FCC", client_company: "c1" })} />);
+      const complaints = await screen.findByRole("region", { name: "Guest complaints" });
+      expect(within(complaints).getByText("keep at 0")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "Late check-ins" }))
+        .getByText("keep at 0 each")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "Missed calls" }))
+        .getByText("keep under 3 each")).toBeInTheDocument();
+      expect(screen.queryByText(/keep under 0/)).toBeNull();
+    });
+
+  it("words it the same way wherever the target words are made", () => {
+    const def = { ...tile({}), kind: "count" as const, direction: "lower" as const };
+    expect(targetText(def, 0)).toBe("keep at 0");
+    expect(targetText(def, 3)).toBe("keep under 3");
+    expect(targetText({ ...def, direction: "higher" }, 0)).toBe("target 0");
   });
 });

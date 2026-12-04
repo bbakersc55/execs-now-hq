@@ -3,8 +3,8 @@ always, and by email through the outbox, as intake's team notices go.
 
 | Notice | When | To |
 |---|---|---|
-| Logged for you | at once | the assignee |
-| Reassigned to you | at once | the new assignee |
+| Logged for you | at once | the assignee, unless they logged it |
+| Reassigned to you | at once | the new assignee, unless they reassigned it to themself |
 | Due today | 8:00 company time on the due day if still open; at once if logged on its due day after 8:00 | the assignee, managers, the client owner |
 | Passed | 8:00 on the first business day after the due day if still open; at once if already late when logged | the same |
 
@@ -109,9 +109,10 @@ def _line(req) -> str:
 # ------------------------------------------------------------ at once
 
 def logged(req) -> None:
-    """Logged for the assignee; and due today or passed at once if it already
-    is (decisions C and the "already late" rule)."""
-    if req.assignee_id:
+    """Logged for the assignee, unless they logged it themself (Bryan,
+    2026-12-04); and due today or passed at once if it already is (decisions
+    C and the "already late" rule), which reach them either way."""
+    if req.assignee_id and req.assignee_id != req.logged_by_id:
         _tell(req, _people(req, everyone=False), source_type="request_logged",
               source_id=req.pk, title=f"{req.label} logged for you",
               text=f"{_line(req)}. Due by the end of {_when(req.due_on)}.")
@@ -119,10 +120,19 @@ def logged(req) -> None:
 
 
 def reassigned(req, event_id) -> None:
-    if req.assignee_id and req.is_open:
-        _tell(req, _people(req, everyone=False), source_type="request_reassigned",
-              source_id=event_id, title=f"{req.label} reassigned to you",
-              text=f"{_line(req)}. Due by the end of {_when(req.due_on)}.")
+    """To the new assignee, unless they reassigned it to themself (Bryan,
+    2026-12-04)."""
+    from .models import RequestEvent
+
+    if not (req.assignee_id and req.is_open):
+        return
+    actor_id = (RequestEvent.all_objects.filter(pk=event_id)
+                .values_list("actor_id", flat=True).first())
+    if actor_id == req.assignee_id:
+        return
+    _tell(req, _people(req, everyone=False), source_type="request_reassigned",
+          source_id=event_id, title=f"{req.label} reassigned to you",
+          text=f"{_line(req)}. Due by the end of {_when(req.due_on)}.")
 
 
 # ------------------------------------------------------------ 8:00 checks

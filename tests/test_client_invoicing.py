@@ -21,6 +21,7 @@ from apps.billing.models import (
 )
 from apps.crm.models import EmailMessage, EmailThread, OutboxMessage
 from apps.tenancy.context import tenant_context
+from apps.tenancy.demo.clock import at
 from apps.tenancy.models import AuditEvent
 
 from . import registry_config  # noqa: F401
@@ -1067,13 +1068,19 @@ def test_every_part_of_a_recurring_invoice_can_be_changed_and_only_for_what_it_w
 
     new_lines = [{"description": "Monthly retainer, from December", "quantity": "1",
                   "unit_price_cents": 650000}]
-    changed = patch(api, ff, one, {
-        "client_company": str(other.pk), "contact": str(other_contact.pk),
-        "day_of_month": 12, "lines": new_lines, "terms_days": 30,
-        "pay_instructions": "By check, to the address above.",
-        "email_subject": "Your {Practice} retainer, {Number}",
-        "email_body": "Hi {First name},\\n\\n{Total}, {Payment terms}.",
-        "notes": "Retainer."})
+    # The change is made on November 16 (pinned 2026-12-04): the next draft
+    # moves from today's date, and from December 12 on the real date would
+    # put it in January. It signs in on its own that day, so the session the
+    # rest of the test uses isn't saved with November 16's 12-hour expiry.
+    with at(date(2026, 11, 16)):
+        that_day = type(api)()                      # its own client, signed in that day
+        changed = patch(that_day, ff, one, {
+            "client_company": str(other.pk), "contact": str(other_contact.pk),
+            "day_of_month": 12, "lines": new_lines, "terms_days": 30,
+            "pay_instructions": "By check, to the address above.",
+            "email_subject": "Your {Practice} retainer, {Number}",
+            "email_body": "Hi {First name},\\n\\n{Total}, {Payment terms}.",
+            "notes": "Retainer."})
     assert changed.status_code == 200, changed.content
     changed = changed.json()
     assert changed["client_company"]["name"] == "Globex Logistics"

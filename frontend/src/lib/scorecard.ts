@@ -392,7 +392,13 @@ export function fmtChange(def: Pick<KpiDef, "kind" | "duration_unit">, change: n
   return fmt(def, size);
 }
 
-/** "target 82%", "keep under 40 h", "48 to 72 hours". */
+/** The words before a lower-is-better target: "keep under 40 h", but
+ *  "keep at 0", since nothing can be kept under 0 (Bryan, 2026-12-04). */
+export function keepWords(target: number | null | undefined): string {
+  return target === 0 ? "keep at" : "keep under";
+}
+
+/** "target 82%", "keep under 40 h", "keep at 0", "48 to 72 hours". */
 export function targetText(def: KpiDef & { target_live?: Tile["target_live"] },
   target: number | null): string {
   if (def.direction === "range") {
@@ -401,7 +407,7 @@ export function targetText(def: KpiDef & { target_live?: Tile["target_live"] },
   }
   if (target === null) return def.target_live ? "live target not read yet" : "no target";
   const live = def.target_live ? " (live)" : "";
-  return def.direction === "lower" ? `keep under ${fmt(def, target)}${live}`
+  return def.direction === "lower" ? `${keepWords(target)} ${fmt(def, target)}${live}`
     : `target ${fmt(def, target)}${live}`;
 }
 

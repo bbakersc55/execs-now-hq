@@ -196,12 +196,15 @@ can see a company's requests.
 
 | Notice | When | To |
 |---|---|---|
-| Logged for you | At once | The assignee |
-| Reassigned to you | At once | The new assignee |
+| Logged for you | At once | The assignee, unless they logged it themself |
+| Reassigned to you | At once | The new assignee, unless they reassigned it to themself |
 | Due today | 8:00 company time on the due day, if not yet confirmed or withdrawn. At once if it's logged on its due day after 8:00 | The assignee, managers, the client owner |
 | Passed | 8:00 company time on the first business day after the due day, if still not confirmed or withdrawn. At once if it's already late when logged | The assignee, managers, the client owner |
 
 - Someone who is in more than one of those roles is told once.
+- Nobody is told "Logged for you" or "Reassigned to you" about what they
+  did themself; "Due today" and "Passed" still reach them (Bryan,
+  December 4).
 - Each notice goes once per request. A correction that moves the deadline
   doesn't send it again.
 - The 8:00 checks run on the existing every-minute `work.tick`. No new worker

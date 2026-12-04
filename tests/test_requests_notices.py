@@ -1,7 +1,8 @@
 """P18 Requests, build step 3: the notices (docs/p18_requests.md, "Notices"
 and "Tests").
 
-Logged for you and reassigned to you go at once to the assignee. Due today
+Logged for you and reassigned to you go at once to the assignee, unless
+they did it themself. Due today
 goes at 8:00 company time on the due day, passed at 8:00 on the first
 business day after it, to the assignee, the managers and the client owner;
 each once, at once when it already is. Every call and tick runs on a pinned
@@ -86,6 +87,40 @@ def test_reassigned_to_you_goes_at_once_to_the_new_assignee(skyrun, rate, matt, 
     act(manager, req, "reassign", {"assignee": str(matt.user.pk)})
     assert told(matt) == ["request_logged", "request_reassigned"]
     assert len(mail_to(matt)) == 2 and len(mail_to(member)) == 1
+
+
+def test_no_logged_for_you_to_the_assignee_who_logged_it(seeded_tenant, skyrun, rate, matt):
+    """Bryan, 2026-12-04: Matt logs his own request and isn't told he did.
+    Due today and passed still reach him."""
+    logged(matt, skyrun, rate, when=moment(date(2027, 2, 1), 9))     # due Wednesday the 3rd
+    assert told(matt) == [] and mail_to(matt) == []
+    tick(seeded_tenant, moment(date(2027, 2, 3), 8))
+    assert told(matt) == ["request_due"]
+    tick(seeded_tenant, moment(date(2027, 2, 4), 8))
+    assert told(matt) == ["request_due", "request_passed"]
+    assert [m.subject for m in mail_to(matt)] == ["R-1 is due today", "R-1 is past due"]
+
+
+def test_no_reassigned_to_you_to_someone_who_reassigns_it_to_themself(
+        seeded_tenant, skyrun, rate, matt, member, manager):
+    """Bryan, 2026-12-04: a manager who takes a request isn't told they did.
+    Due today and passed still reach them; given to someone else, they are
+    told as before."""
+    req = logged(member, skyrun, rate, when=moment(date(2027, 2, 1), 9))["id"]
+    taken = act(manager, req, "reassign", {"assignee": str(manager.user.pk)},
+                when=moment(date(2027, 2, 1), 10))
+    assert taken.status_code == 200, taken.content
+    assert LoggedRequest.all_objects.get(pk=req).assignee_id == manager.user.pk
+    assert told(manager) == [] and mail_to(manager) == []
+    tick(seeded_tenant, moment(date(2027, 2, 3), 8))
+    assert told(manager) == ["request_due"]
+    tick(seeded_tenant, moment(date(2027, 2, 4), 8))
+    assert told(manager) == ["request_due", "request_passed"]
+    back = act(manager, req, "reassign", {"assignee": str(matt.user.pk)},
+               when=moment(date(2027, 2, 4), 9))
+    assert back.status_code == 200, back.content
+    assert told(matt) == ["request_logged", "request_reassigned"]
+    assert told(manager) == ["request_due", "request_passed"]
 
 
 # ------------------------------------------------------------ 8:00, company time
